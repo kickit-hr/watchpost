@@ -1,10 +1,10 @@
-"""SQLite baza za Symantec Endpoint Security (SES / ICDm) podatke, po klijentu.
+"""SQLite database for Symantec Endpoint Security (SES / ICDm) data, per tenant.
 
-Datoteka: <tenant_dir>/ses.sqlite (odvojeno od esc.sqlite, isti princip izolacije).
-Nazivi polja prema ICD shemi (https://icd-schema.symantec.com): time (epoch ms), uuid, type_id,
+File: <tenant_dir>/ses.sqlite (separate from esc.sqlite, same isolation principle).
+Field names follow the ICD schema (https://icd-schema.symantec.com): time (epoch ms), uuid, type_id,
 severity_id (0-6), device_name/device_uid/device_ip, user_name, feature_name, threat, file, disposition_id.
-Parser je tolerantan: nepoznata polja ne ruše uvoz, a sirovi JSON se čuva u stupcu raw
-(ako se stvarni odgovor razlikuje, preslikavanje se popravi bez ponovnog dohvaćanja).
+The parser is tolerant: unknown fields never break the import, and the raw JSON is kept in the raw column
+(if the real response differs, the mapping can be fixed without fetching again).
 """
 import json
 import os
@@ -82,10 +82,10 @@ def set_state(con, k, v):
     con.execute("INSERT INTO ses_state(k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, str(v)))
 
 
-# ---------------- pomoćne funkcije za tolerantno čitanje ----------------
+# ---------------- helpers for tolerant reading ----------------
 
 def pick(d, *paths):
-    """Prva neprazna vrijednost među putanjama ('a.b.c'); liste uzimaju prvi element."""
+    """First non-empty value among the paths ('a.b.c'); lists take their first element."""
     for p in paths:
         cur = d
         for part in p.split("."):
@@ -121,12 +121,12 @@ def ts_of(v):
     return esc_db.to_epoch(v)
 
 
-# ---------------- filtar: low-level telemetrija ----------------
-# Za pregled i tjedne izvještaje ne trebamo EDR telemetriju (aktivnost procesa, datoteka, registra, mreže)
-# ni rutinske provjere reputacije. Na stvarnom tenantu to je bilo oko 99,8 % svih događaja.
-# Odbacuje se samo ako je ozbiljnost Info/Warning (<= 2) I nema prijetnje; sve s prijetnjom ili Minor+ ostaje.
-# SES_EVENT_FILTER=0 isključuje filtar (sprema sve kao prije).
-NOISE_TYPES = frozenset(range(8000, 8020)) | {5, 42}   # 8000-8019 activity/EDR telemetrija, 5 FILE_REPUTATION, 42 URL_REPUTATION
+# ---------------- filter: low-level telemetry ----------------
+# Overview and weekly reports do not need EDR telemetry (process, file, registry, network activity)
+# or routine reputation checks. On a real tenant this was about 99.8% of all events.
+# An event is dropped only if severity is Info/Warning (<= 2) AND there is no threat; anything with a threat or Minor+ is kept.
+# SES_EVENT_FILTER=0 disables the filter (stores everything).
+NOISE_TYPES = frozenset(range(8000, 8020)) | {5, 42}   # 8000-8019 activity/EDR telemetry, 5 FILE_REPUTATION, 42 URL_REPUTATION
 NOISE_FEATURES = frozenset({"DETECTION_RESPONSE"})
 FILTER_ON = os.environ.get("SES_EVENT_FILTER", "1") != "0"
 NOISE_SQL = ("(type_id BETWEEN 8000 AND 8019 OR type_id IN (5, 42) OR feature_name = 'DETECTION_RESPONSE') "
@@ -138,7 +138,7 @@ def is_noise(row):
             and (row.get("severity_id") or 0) <= 2 and not row.get("threat_name"))
 
 
-# ---------------- uvoz ----------------
+# ---------------- import ----------------
 
 def ingest_event(con, ev, now=None):
     uid = _str(pick(ev, "uuid", "id", "event_uid"))

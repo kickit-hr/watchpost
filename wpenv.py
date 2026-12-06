@@ -1,9 +1,9 @@
-"""Varijable okoline. Novi naziv je WATCHPOST_<IME>; stari ESC_<IME> i dalje vrijedi (postojeće instalacije)."""
+"""Environment variables. The name is WATCHPOST_<NAME>; the old ESC_<NAME> is still accepted (existing installations)."""
 import os
 
 
 def env(name, default=None):
-    """env("DATA_DIR") čita WATCHPOST_DATA_DIR, pa ESC_DATA_DIR, pa default."""
+    """env("DATA_DIR") reads WATCHPOST_DATA_DIR, then ESC_DATA_DIR, then the default."""
     for prefix in ("WATCHPOST_", "ESC_"):
         v = os.environ.get(prefix + name)
         if v is not None:

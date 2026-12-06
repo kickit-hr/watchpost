@@ -1,17 +1,17 @@
-"""Kolektor za Symantec Email Security.cloud Data Feeds API.
+"""Collector for the Symantec Email Security.cloud Data Feeds API.
 
-Pokretanje:
-    python esc_collector.py                     # jedan prolaz kroz sve aktivne klijente
-    python esc_collector.py --tenant acme     # samo jedan klijent
-    python esc_collector.py --tenant acme --reset 24   # kursor na zadnja 24 h
-    python esc_collector.py --tenant acme --file uzorak.json --feed all   # uvoz JSON datoteke
-Klijenti, korisnici i (šifrirane) lozinke uređuju se u konzoli, kartica "Klijenti".
+Usage:
+    python esc_collector.py                     # one pass over all active tenants
+    python esc_collector.py --tenant acme     # one tenant only
+    python esc_collector.py --tenant acme --reset 24   # cursor to the last 24 h
+    python esc_collector.py --tenant acme --file sample.json --feed all   # import a JSON file
+Tenants, users and (encrypted) passwords are managed in the console (Settings).
 
-Ponašanje API-ja (Broadcom KB 407834, 407295, 385911):
-  * prvi poziv bez reseta -> HTTP 416; reset: GET /<feed>?reset=YYYY-MM-DDThh:mm:ssZ -> 200 bez podataka
-  * nakon toga server prati položaj preko perzistentnih kolačića koje treba spremati ZASEBNO po feedu
-  * 204 = nema novih podataka (nije greška); prečesti resetovi sprječavaju izdavanje kolačića
-  * preporučeni interval: 5 min (< 20.000 korisnika), 1 min (>= 20.000)
+API behaviour (Broadcom KB 407834, 407295, 385911):
+  * first call without reset -> HTTP 416; reset: GET /<feed>?reset=YYYY-MM-DDThh:mm:ssZ -> 200 without data
+  * after that the server tracks the position via persistent cookies that must be stored SEPARATELY per feed
+  * 204 = no new data (not an error); too frequent resets prevent cookies from being issued
+  * recommended interval: 5 min (< 20,000 users), 1 min (>= 20,000)
 """
 import argparse
 import base64
@@ -31,7 +31,7 @@ import tenants
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(esc_db.DATA_DIR, "collector.log")
-MAX_PAGES_PER_RUN = 500   # do 500 x 1000 zapisa po prolazu (dulji intervali dohvaćanja)
+MAX_PAGES_PER_RUN = 500   # up to 500 x 1000 records per pass (longer collection intervals)
 
 
 def log(msg):
@@ -48,7 +48,7 @@ def log(msg):
 
 
 def global_settings():
-    """Zajedničke postavke (proxy, base_url) iz config.json, ako postoji. Lozinke tamo više ne stoje."""
+    """Shared settings (proxy, base_url) from config.json, if present. Passwords are no longer stored there."""
     path = os.path.join(BASE_DIR, "config.json")
     cfg = {}
     if os.path.exists(path):
@@ -63,7 +63,7 @@ def global_settings():
 def tenant_config(t):
     cfg = global_settings()
     every_h = (t["collect_every"] or 0) / 60
-    # ako se kursor izgubi (416), reset mora pokriti barem cijeli interval; Data Feed čuva najviše 7 dana
+    # if the cursor is lost (416), the reset must cover at least the whole interval; the Data Feed keeps at most 7 days
     cfg["initial_reset_hours"] = min(168, max(cfg["initial_reset_hours"], every_h * 1.5))
     cfg.update(user=t["esc_user"], password=tenants.password(t), feeds=json.loads(t["feeds"] or '["all"]'),
                state_dir=os.path.join(tenants.tenant_dir(t), "state"), raw_dir=os.path.join(tenants.tenant_dir(t), "raw"),
@@ -108,7 +108,7 @@ class FeedClient:
         self.jar.clear()
         url = f"{self.cfg['base_url']}/{self.feed}?reset={start.strftime('%Y-%m-%dT%H:%M:%SZ')}"
         status, body = self._get(url)
-        log(f"[{self.cfg.get('tenant', '')}/{self.feed}] reset na {start:%Y-%m-%d %H:%M} UTC -> HTTP {status}")
+        log(f"[{self.cfg.get('tenant', '')}/{self.feed}] reset to {start:%Y-%m-%d %H:%M} UTC -> HTTP {status}")
         return status
 
     def fetch(self):
@@ -129,20 +129,20 @@ def ingest_payload(con, feed, body, keep_raw=False, raw_dir=None):
 
 
 def run_feed(con, cfg, feed, reset_hours=None):
-    """Vraća (zadnji_http_status, broj_zapisa)."""
+    """Returns (last_http_status, record_count)."""
     client = FeedClient(cfg, feed)
     if feed != "test" and (reset_hours is not None or not client.has_cursor):
         status = client.reset(reset_hours if reset_hours is not None else cfg["initial_reset_hours"])
         if status >= 400:
-            note = {401: "neispravan korisnik/lozinka ili nema View Statistics prava", 403: "nema prava ili licence (ETDR?)"}.get(status, "")
-            log(f"[{cfg.get('tenant', '')}/{feed}] reset nije uspio: HTTP {status} {note}")
+            note = {401: "invalid user/password or no View Statistics permission", 403: "no permission or licence (ETDR?)"}.get(status, "")
+            log(f"[{cfg.get('tenant', '')}/{feed}] reset failed: HTTP {status} {note}")
             con.execute("INSERT INTO collector_run(feed, started_at, status, records, note) VALUES (?,?,?,?,?)",
                         (feed, int(time.time()), status, 0, f"reset {note}"))
             return status, 0
     total = 0
     status = None
-    # Prema Data Feeds API Guide (10/10/2025): 206 = ima još podataka (do 1000 po odgovoru), ponavljati
-    # dok ne stigne 200; 204 = nema novih; 416 = nema kursora; 429 = rate limit; 401 = vjerodajnice/prava.
+    # Per the Data Feeds API Guide (10/10/2025): 206 = more data (up to 1000 per response), repeat
+    # until 200 arrives; 204 = nothing new; 416 = no cursor; 429 = rate limit; 401 = credentials/permissions.
     for _ in range(MAX_PAGES_PER_RUN):
         status, body = client.fetch()
         if status in (200, 206) and body.strip():
@@ -153,29 +153,29 @@ def run_feed(con, cfg, feed, reset_hours=None):
         elif status in (200, 204, 206):
             break
         elif status == 416:
-            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 416: kursor nije postavljen, radim reset pri sljedećem pokretanju")
+            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 416: cursor not set, resetting on the next run")
             client.jar.clear()
             client.jar.save(ignore_discard=True, ignore_expires=True)
             break
         elif status == 429:
-            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 429: rate limit, nastavljam pri sljedećem pokretanju")
+            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 429: rate limit, continuing on the next run")
             break
         elif status == 401:
-            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 401: neispravne vjerodajnice ili korisnik nema View Statistics prava")
+            log(f"[{cfg.get('tenant', '')}/{feed}] HTTP 401: invalid credentials or the user has no View Statistics permission")
             break
         else:
             log(f"[{cfg.get('tenant', '')}/{feed}] HTTP {status}: {body[:300]!r}")
             break
-    log(f"[{cfg.get('tenant', '')}/{feed}] gotovo, zadnji HTTP {status}, uvezeno zapisa: {total}")
+    log(f"[{cfg.get('tenant', '')}/{feed}] done, last HTTP {status}, records imported: {total}")
     con.execute("INSERT INTO collector_run(feed, started_at, status, records, note) VALUES (?,?,?,?,?)",
                 (feed, int(time.time()), status, total, ""))
     return status, total
 
 
 def collect_tenant(t, feed=None, reset_hours=None):
-    """Jedan prolaz za jednog klijenta. Vraća kratki opis rezultata (za konzolu i log)."""
+    """One pass for one tenant. Returns a short result description (for the console and log)."""
     if not t["esc_user"] or not t["esc_password_enc"]:
-        return "nedostaje ESC korisnik ili lozinka"
+        return "ESC user or password missing"
     try:
         cfg = tenant_config(t)
     except secretbox.SecretError as e:
@@ -186,10 +186,10 @@ def collect_tenant(t, feed=None, reset_hours=None):
         for f in ([feed] if feed else cfg["feeds"]):
             try:
                 status, n = run_feed(con, cfg, f, reset_hours)
-                results.append(f"{f}: HTTP {status}, {n} zapisa")
+                results.append(f"{f}: HTTP {status}, {n} records")
             except urllib.error.URLError as e:
-                log(f"[{t['id']}/{f}] mrežna greška: {e.reason}")
-                results.append(f"{f}: mrežna greška")
+                log(f"[{t['id']}/{f}] network error: {e.reason}")
+                results.append(f"{f}: network error")
         esc_db.apply_retention(con)
         esc_db.rebuild_daily_agg(con)
         con.commit()
@@ -199,7 +199,7 @@ def collect_tenant(t, feed=None, reset_hours=None):
 
 
 def test_connection(user, password, base_url=None):
-    """Provjera vjerodajnica na feedu 'test' (nema kursora, ne dira stanje drugih feedova)."""
+    """Credential check on the 'test' feed (no cursor, does not touch the state of other feeds)."""
     cfg = global_settings()
     token = base64.b64encode(f"{user}:{password}".encode()).decode()
     handlers = []
@@ -210,42 +210,42 @@ def test_connection(user, password, base_url=None):
                                  headers={"Authorization": f"Basic {token}", "User-Agent": "watchpost/0.1"})
     try:
         with urllib.request.build_opener(*handlers).open(req, timeout=60) as resp:
-            return resp.status, "veza uspješna"
+            return resp.status, "connection successful"
     except urllib.error.HTTPError as e:
-        return e.code, {401: "neispravan korisnik/lozinka ili nema View Statistics prava",
-                        403: "nema prava ili licence"}.get(e.code, "greška")
+        return e.code, {401: "invalid user/password or no View Statistics permission",
+                        403: "no permission or licence"}.get(e.code, "error")
     except urllib.error.URLError as e:
-        return 0, f"mrežna greška: {e.reason}"
+        return 0, f"network error: {e.reason}"
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Kolektor Email Security.cloud Data Feeds API")
-    ap.add_argument("--tenant", help="oznaka klijenta (zadano: svi aktivni)")
-    ap.add_argument("--reset", type=float, metavar="SATI", help="postavi kursor na zadnjih N sati")
-    ap.add_argument("--feed", help="samo ovaj feed (npr. all, clicktime, test)")
-    ap.add_argument("--file", help="uvezi JSON datoteku umjesto poziva API-ja (uz --tenant)")
+    ap = argparse.ArgumentParser(description="Email Security.cloud Data Feeds API collector")
+    ap.add_argument("--tenant", help="tenant ID (default: all active)")
+    ap.add_argument("--reset", type=float, metavar="HOURS", help="set the cursor to the last N hours")
+    ap.add_argument("--feed", help="only this feed (e.g. all, clicktime, test)")
+    ap.add_argument("--file", help="import a JSON file instead of calling the API (with --tenant)")
     args = ap.parse_args()
 
     ctl = tenants.control()
     if args.tenant:
         t = tenants.get(ctl, args.tenant)
         if not t:
-            sys.exit(f"Klijent '{args.tenant}' ne postoji.")
+            sys.exit(f"Tenant '{args.tenant}' does not exist.")
         selected = [t]
     else:
         selected = tenants.list_all(ctl, only_active=True)
     if not selected:
-        sys.exit("Nema klijenata. Dodajte ih u konzoli (kartica Klijenti).")
+        sys.exit("No tenants. Add them in the console (Settings).")
     if args.file:
         if len(selected) != 1:
-            sys.exit("Uz --file navedite --tenant.")
+            sys.exit("--file requires --tenant.")
         con = tenants.connect_tenant(selected[0])
         with open(args.file, "rb") as fh:
             n = ingest_payload(con, args.feed or "file", fh.read())
         esc_db.rebuild_daily_agg(con)
         con.commit()
         con.close()
-        log(f"[{selected[0]['id']}] uvezeno iz datoteke {args.file}: {n} zapisa")
+        log(f"[{selected[0]['id']}] imported from file {args.file}: {n} records")
         return
     for t in selected:
         res = collect_tenant(t, args.feed, args.reset)

@@ -1,9 +1,9 @@
-"""Izgled izvještaja i maila po organizaciji koja koristi Watchpost (white-label).
+"""Report and e-mail branding of the organisation running Watchpost (white-label).
 
-Postavke su u control.sqlite (app_setting, ključ "branding"):
-    {"org_name": "Primjer d.o.o.", "org_url": "primjer.hr", "primary": "#0B5394", "logo_path": "/data/branding/logo.png"}
-Dok se ništa ne spremi, vrijede neutralne Watchpost vrijednosti. Uređivanje u sučelju dolazi u sljedećoj fazi;
-do tada se logo može zadati i starim config.json ključem report.logo_path.
+Stored in control.sqlite (app_setting, key "branding"):
+    {"org_name": "Example Ltd", "org_url": "example.com", "primary": "#0B5394", "logo_path": "/data/branding/logo.png"}
+Until something is saved, neutral Watchpost defaults apply. Editing in the console comes in a later release;
+until then the logo can also be set with the legacy config.json key report.logo_path.
 """
 import base64
 import os
@@ -20,7 +20,7 @@ def get(con=None):
     try:
         import mailer
         b.update({k: v for k, v in (mailer._get("branding", con) or {}).items() if k in DEFAULTS and v})
-    except Exception:  # noqa: BLE001 - bez kontrolne baze (npr. CLI test) vrijede zadane vrijednosti
+    except Exception:  # noqa: BLE001 - without a control database (e.g. CLI test) defaults apply
         pass
     if not HEX_RE.match(b["primary"] or ""):
         b["primary"] = DEFAULTS["primary"]
@@ -33,7 +33,7 @@ def display_name(b=None):
 
 
 def footer(b=None):
-    """Podnožje izvještaja: organizacija i web, ili samo „Watchpost”."""
+    """Report footer: organisation and website, or just "Watchpost"."""
     b = b or get()
     parts = [p for p in (b["org_name"], b["org_url"]) if p]
     return " · ".join(parts) if parts else "Watchpost"

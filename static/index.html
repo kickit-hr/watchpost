@@ -118,26 +118,26 @@
 <header>
   <h1 data-dyn><span id="pfTitle">Email Security.cloud</span></h1>
   <nav id="nav">
-    <button data-v="overview" class="on">Pregled</button>
-    <div class="dd"><button type="button" class="ddb">Prijetnje <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="threats">Prijetnje</button><button data-v="clicks">Click-time</button><button data-v="auth">Autentikacija</button></div></div>
-    <div class="dd"><button type="button" class="ddb">Poruke <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="search">Pretraga poruka</button><button data-v="quarantine">Karantena</button><button data-v="top">Top liste</button></div></div>
-    <button data-v="report">Izvještaji</button>
+    <button data-v="overview" class="on">Overview</button>
+    <div class="dd"><button type="button" class="ddb">Threats <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="threats">Threats</button><button data-v="clicks">Click-time</button><button data-v="auth">Authentication</button></div></div>
+    <div class="dd"><button type="button" class="ddb">Messages <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="search">Message search</button><button data-v="quarantine">Quarantine</button><button data-v="top">Top lists</button></div></div>
+    <button data-v="report">Reports</button>
   </nav>
   <div class="ctrl">
-    <select id="tenant" title="Klijent"></select>
-    <select id="dom" title="Domena" class="hidden"><option value="">Sve domene</option></select>
-    <select id="days" title="Razdoblje">
-      <option value="1">Zadnja 24 h</option><option value="7">7 dana</option>
-      <option value="30" selected>30 dana</option><option value="90">90 dana</option>
+    <select id="tenant" title="Client"></select>
+    <select id="dom" title="Domain" class="hidden"><option value="">All domains</option></select>
+    <select id="days" title="Period">
+      <option value="1">Last 24 h</option><option value="7">7 days</option>
+      <option value="30" selected>30 days</option><option value="90">90 days</option>
     </select>
-    <select id="dir" title="Smjer">
-      <option value="all">Svi smjerovi</option><option value="in">Dolazno</option><option value="out">Odlazno</option>
+    <select id="dir" title="Direction">
+      <option value="all">All directions</option><option value="in">Inbound</option><option value="out">Outbound</option>
     </select>
-    <div class="dd"><button type="button" class="ddb">Postavke <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="clients">Klijenti</button><button data-v="tenants">Email Security tenanti</button><button data-v="ses-settings">Symantec Endpoint tenanti</button><button data-v="mail">Slanje maila</button><button data-v="status">Status</button>
-        <div class="ddsep"></div><div class="ddlbl">Jezik</div>
+    <div class="dd"><button type="button" class="ddb">Settings <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="status">Status</button>
+        <div class="ddsep"></div><div class="ddlbl">Language</div>
         <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
         <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
   </div>
@@ -149,170 +149,170 @@
   <section id="v-overview">
     <div class="grid kpis" id="kpis"></div>
     <div class="grid two">
-      <div class="card" style="grid-column: 1 / -1"><h2>Promet po danu i kategoriji</h2><div style="height:300px"><canvas id="ts"></canvas></div></div>
-      <div class="card"><h2>Udio kategorija</h2><div style="height:260px"><canvas id="pie"></canvas></div></div>
-      <div class="card qw"><h2>Admin karantena</h2><div id="ovQ"></div></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Najnoviji incidenti</h2><div class="scroll" style="max-height:340px"><table id="recentInc"></table></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Traffic by day and category</h2><div style="height:300px"><canvas id="ts"></canvas></div></div>
+      <div class="card"><h2>Category share</h2><div style="height:260px"><canvas id="pie"></canvas></div></div>
+      <div class="card qw"><h2>Admin quarantine</h2><div id="ovQ"></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Latest incidents</h2><div class="scroll" style="max-height:340px"><table id="recentInc"></table></div></div>
     </div>
   </section>
 
   <section id="v-threats" class="hidden">
     <div class="card toolbar">
-      <select id="tCat"><option value="">Sve kategorije</option></select>
-      <select id="tSev"><option value="">Sve težine</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+      <select id="tCat"><option value="">All categories</option></select>
+      <select id="tSev"><option value="">All severities</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
     </div>
     <div class="grid two">
-      <div class="card"><h2>Incidenti po servisu</h2><div id="tSvc"></div></div>
+      <div class="card"><h2>Incidents by service</h2><div id="tSvc"></div></div>
       <div class="card"><h2>Top malware</h2><div id="tMal"></div></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Incidenti <span class="muted" id="tCount"></span></h2>
+      <div class="card" style="grid-column: 1 / -1"><h2>Incidents <span class="muted" id="tCount"></span></h2>
         <div class="scroll"><table id="tTable"></table></div></div>
     </div>
   </section>
 
   <section id="v-search" class="hidden">
     <form class="card toolbar" id="sForm">
-      <input name="q" placeholder="Bilo što: adresa, predmet, IP, URL, hash">
-        <input name="sender" placeholder="Pošiljatelj">
-        <input name="recipient" placeholder="Primatelj">
-        <input name="subject" placeholder="Predmet">
-        <select name="category"><option value="">Sve kategorije</option></select>
-        <button class="btn">Traži</button>
+      <input name="q" placeholder="Anything: address, subject, IP, URL, hash">
+        <input name="sender" placeholder="Sender">
+        <input name="recipient" placeholder="Recipient">
+        <input name="subject" placeholder="Subject">
+        <select name="category"><option value="">All categories</option></select>
+        <button class="btn">Search</button>
     </form>
-    <div class="card"><h2>Poruke <span class="muted" id="sCount"></span></h2><div class="scroll"><table id="sTable"></table></div></div>
+    <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="scroll"><table id="sTable"></table></div></div>
   </section>
 
   <section id="v-quarantine" class="hidden">
     <div class="card toolbar">
-      <select id="qKind"><option value="admin">Admin karantena (malware, phishing, pravila)</option><option value="spam">Spam karantena</option><option value="all">Sve karantenirane poruke</option></select>
-      <input id="qText" placeholder="Pošiljatelj, primatelj ili predmet">
-      <button class="btn" id="qGo">Traži</button>
+      <select id="qKind"><option value="admin">Admin quarantine (malware, phishing, policy)</option><option value="spam">Spam quarantine</option><option value="all">All quarantined messages</option></select>
+      <input id="qText" placeholder="Sender, recipient or subject">
+      <button class="btn" id="qGo">Search</button>
     </div>
     <div class="grid kpis" id="qKpis"></div>
     <div class="grid two">
-      <div class="card"><h2>Primatelji s najviše poruka u karanteni</h2><div id="qRcpt"></div></div>
-      <div class="card"><h2>O ovom prikazu</h2><p class="muted">Popis je iz Data Feeda: poruke koje je Email Security.cloud stavio u karantenu (akcija Quarantined ili AV Quarantine PEN ID). Feed ne javlja je li poruka kasnije puštena ili obrisana; puštanje se radi u portalu (Admin Quarantine).</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Poruke u karanteni <span class="muted" id="qCount"></span></h2><div class="scroll"><table id="qTable"></table></div></div>
+      <div class="card"><h2>Recipients with the most quarantined messages</h2><div id="qRcpt"></div></div>
+      <div class="card"><h2>About this view</h2><p class="muted">This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).</p></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Quarantined messages <span class="muted" id="qCount"></span></h2><div class="scroll"><table id="qTable"></table></div></div>
     </div>
   </section>
 
   <section id="v-top" class="hidden">
     <div class="grid two">
-      <div class="card"><h2>Najnapadaniji primatelji (pogođeni: malware, phishing, policy, ostalo)</h2><div id="topRcpt"></div></div>
-      <div class="card"><h2>Domene pošiljatelja prijetnji</h2><div id="topDom"></div></div>
-      <div class="card"><h2>IP adrese pošiljatelja prijetnji</h2><div id="topIp"></div></div>
-      <div class="card"><h2>Države podrijetla prijetnji</h2><div id="topCty"></div></div>
+      <div class="card"><h2>Most attacked recipients (affected: malware, phishing, policy, other)</h2><div id="topRcpt"></div></div>
+      <div class="card"><h2>Threat sender domains</h2><div id="topDom"></div></div>
+      <div class="card"><h2>Threat sender IP addresses</h2><div id="topIp"></div></div>
+      <div class="card"><h2>Threat countries of origin</h2><div id="topCty"></div></div>
     </div>
   </section>
 
   <section id="v-clicks" class="hidden">
     <div class="grid two">
-      <div class="card"><h2>Korisnici s najviše klikova</h2><div id="cUsers"></div></div>
-      <div class="card"><h2>Što je click-time</h2><p class="muted">Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Klikovi</h2><div class="scroll"><table id="cTable"></table></div></div>
+      <div class="card"><h2>Users with the most clicks</h2><div id="cUsers"></div></div>
+      <div class="card"><h2>What is click-time</h2><p class="muted">Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.</p></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Clicks</h2><div class="scroll"><table id="cTable"></table></div></div>
     </div>
   </section>
 
   <section id="v-auth" class="hidden">
     <div class="grid kpis" id="aKpis"></div>
-    <div class="card"><h2>Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom <span class="muted" id="aOwn"></span></h2>
+    <div class="card"><h2>Sender domains with SPF/DKIM/DMARC failures or look-alike names <span class="muted" id="aOwn"></span></h2>
       <div class="scroll"><table id="aTable"></table></div></div>
   </section>
 
   <section id="v-status" class="hidden">
     <div class="grid two">
-      <div class="card"><h2>Baza</h2><div id="stCounts"></div></div>
-      <div class="card"><h2>Pokretanja kolektora</h2><div class="scroll"><table id="stRuns"></table></div></div>
+      <div class="card"><h2>Database</h2><div id="stCounts"></div></div>
+      <div class="card"><h2>Collector runs</h2><div class="scroll"><table id="stRuns"></table></div></div>
     </div>
   </section>
 
   <section id="v-report" class="hidden">
     <div class="grid two">
       <div class="card">
-        <h2>Novi izvještaj <span class="muted" id="rTenant"></span></h2>
+        <h2>New report <span class="muted" id="rTenant"></span></h2>
         <form id="rForm" class="form" onsubmit="return false">
           <input type="hidden" name="id">
-          <label>Razdoblje</label>
+          <label>Period</label>
           <div>
-            <div class="row"><label><input type="radio" name="period_kind" value="days" checked> Zadnjih</label>
-              <select name="period_days"><option>1</option><option selected>7</option><option>14</option><option>30</option><option>90</option></select> dana</div>
-            <div class="row"><label><input type="radio" name="period_kind" value="prev_week"> Prošli tjedan (pon–ned)</label></div>
-            <div class="row"><label><input type="radio" name="period_kind" value="prev_month"> Prošli mjesec</label></div>
-            <div class="row"><label><input type="radio" name="period_kind" value="range"> Od</label><input type="date" name="from"> do <input type="date" name="to">
-              <span class="muted">(samo za jednokratni izvještaj)</span></div>
+            <div class="row"><label><input type="radio" name="period_kind" value="days" checked> Last</label>
+              <select name="period_days"><option>1</option><option selected>7</option><option>14</option><option>30</option><option>90</option></select> days</div>
+            <div class="row"><label><input type="radio" name="period_kind" value="prev_week"> Previous week (Mon–Sun)</label></div>
+            <div class="row"><label><input type="radio" name="period_kind" value="prev_month"> Previous month</label></div>
+            <div class="row"><label><input type="radio" name="period_kind" value="range"> From</label><input type="date" name="from"> to <input type="date" name="to">
+              <span class="muted">(one-off report only)</span></div>
           </div>
-          <label>Dolazne domene<br><span class="muted" style="font-size:12px">primatelji</span></label>
+          <label>Inbound domains<br><span class="muted" style="font-size:12px">recipients</span></label>
           <div><div class="chk" id="rIn"></div><div class="muted" style="font-size:12px">
-            <button type="button" class="linkbtn" data-all="rIn">sve</button>/<button type="button" class="linkbtn" data-none="rIn">ništa</button> · popis iz logova, zadnjih 90 dana</div></div>
-          <label>Odlazne domene<br><span class="muted" style="font-size:12px">pošiljatelji</span></label>
+            <button type="button" class="linkbtn" data-all="rIn">all</button>/<button type="button" class="linkbtn" data-none="rIn">none</button> · list from logs, last 90 days</div></div>
+          <label>Outbound domains<br><span class="muted" style="font-size:12px">senders</span></label>
           <div><div class="chk" id="rOut"></div><div class="muted" style="font-size:12px">
-            <button type="button" class="linkbtn" data-all="rOut">sve</button>/<button type="button" class="linkbtn" data-none="rOut">ništa</button></div></div>
+            <button type="button" class="linkbtn" data-all="rOut">all</button>/<button type="button" class="linkbtn" data-none="rOut">none</button></div></div>
           <label>Format</label>
           <div class="row"><label><input type="radio" name="fmt" value="html"> HTML</label><label><input type="radio" name="fmt" value="pdf"> PDF</label>
             <label><input type="radio" name="fmt" value="both" checked> HTML + PDF</label></div>
-          <label>Raspored</label>
+          <label>Schedule</label>
           <div class="row">
-            <select name="freq"><option value="daily">Dnevno</option><option value="weekly" selected>Tjedno</option><option value="monthly">Mjesečno</option></select>
+            <select name="freq"><option value="daily">Daily</option><option value="weekly" selected>Weekly</option><option value="monthly">Monthly</option></select>
             <select name="weekday"></select>
             <select name="monthday"></select>
-            u <select name="hour"></select> h
+            at <select name="hour"></select> h
           </div>
-          <label>Jezik izvještaja</label>
+          <label>Report language</label>
           <div class="row"><select name="lang" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div>
-          <label>Primatelji</label>
-          <div><input name="recipients" style="width:100%" placeholder="ime@klijent.hr, drugi@klijent.hr">
+          <label>Recipients</label>
+          <div><input name="recipients" style="width:100%" placeholder="name@client.com, other@client.com">
             <div class="muted" style="font-size:12px" id="rMailInfo"></div></div>
-          <label>Naziv rasporeda</label>
-          <div><input name="name" style="width:100%" placeholder="npr. Tjedni izvještaj"></div>
+          <label>Schedule name</label>
+          <div><input name="name" style="width:100%" placeholder="e.g. Weekly report"></div>
           <label></label>
           <div class="row">
-            <button type="button" class="btn sec" id="rPreview">Prikaži</button>
-            <button type="button" class="btn sec" id="rPdf">Preuzmi PDF</button>
-            <button type="button" class="btn" id="rSave">Spremi i zakaži</button>
-            <button type="button" class="btn sec hidden" id="rCancel">Odustani od izmjene</button>
+            <button type="button" class="btn sec" id="rPreview">Preview</button>
+            <button type="button" class="btn sec" id="rPdf">Download PDF</button>
+            <button type="button" class="btn" id="rSave">Save and schedule</button>
+            <button type="button" class="btn sec hidden" id="rCancel">Cancel editing</button>
           </div>
         </form>
         <div id="rMsg"></div>
       </div>
       <div class="card">
-        <h2>Zakazani izvještaji</h2>
+        <h2>Scheduled reports</h2>
         <div class="scroll"><table id="rJobs"></table></div>
       </div>
-      <div class="card hidden" id="rPrevCard" style="grid-column: 1 / -1"><h2>Pregled izvještaja</h2><iframe class="prev" id="rFrame" title="Pregled izvještaja"></iframe></div>
+      <div class="card hidden" id="rPrevCard" style="grid-column: 1 / -1"><h2>Report preview</h2><iframe class="prev" id="rFrame" title="Report preview"></iframe></div>
     </div>
   </section>
 
   <section id="v-tenants" class="hidden">
     <div class="grid two">
       <div class="card">
-        <h2>Email Security tenanti</h2>
+        <h2>Email Security tenants</h2>
         <div class="scroll"><table id="kTable"></table></div>
-        <p><button class="btn" id="kNew">Novi ESC tenant</button></p>
+        <p><button class="btn" id="kNew">New ESC tenant</button></p>
         <p class="muted" id="kKey" style="font-size:12px"></p>
       </div>
       <div class="card">
-        <h2 id="kTitle">Novi ESC tenant</h2>
+        <h2 id="kTitle">New ESC tenant</h2>
         <form id="kForm" class="form" onsubmit="return false" autocomplete="off">
-          <label>Oznaka</label><div><input name="id" required placeholder="npr. acme" pattern="[a-z0-9][a-z0-9-]{1,30}"><div class="muted" style="font-size:12px">mala slova, brojke, crtica; ne mijenja se</div></div>
-          <label>Naziv</label><input name="name" required placeholder="Naziv d.o.o.">
-          <label>Klijent</label><select name="client_id" style="justify-self:start" data-not></select>
-          <label>ESC servisni korisnik</label><input name="esc_user" placeholder="svc-datafeed-api@klijent.hr" autocomplete="off">
-          <label>Lozinka</label><div><input name="esc_password" type="password" autocomplete="new-password" placeholder="">
-            <div class="muted" style="font-size:12px" id="kPwHint">Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.</div></div>
-          <label>Vlastite domene</label><input name="own_domains" placeholder="klijent.hr, klijent.com">
-          <label>Feedovi</label><input name="feeds" placeholder="all">
-          <label>Učestalost dohvaćanja</label><div><select name="collect_every">
-            <option value="5">svakih 5 min</option><option value="30">svakih 30 min</option><option value="60">svakih 60 min</option>
-            <option value="180">svaka 3 sata</option><option value="360">svakih 6 sati</option><option value="720">svakih 12 sati</option>
-            <option value="1440">svaka 24 sata</option><option value="0">ručno</option></select>
-            <div class="muted" style="font-size:12px">Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.</div></div>
-          <label>Aktivan</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="active" checked> prikupljati podatke</label>
+          <label>ID</label><div><input name="id" required placeholder="e.g. acme" pattern="[a-z0-9][a-z0-9-]{1,30}"><div class="muted" style="font-size:12px">lowercase letters, digits, hyphen; cannot be changed</div></div>
+          <label>Name</label><input name="name" required placeholder="Company Ltd">
+          <label>Client</label><select name="client_id" style="justify-self:start" data-not></select>
+          <label>ESC service user</label><input name="esc_user" placeholder="svc-datafeed-api@client.com" autocomplete="off">
+          <label>Password</label><div><input name="esc_password" type="password" autocomplete="new-password" placeholder="">
+            <div class="muted" style="font-size:12px" id="kPwHint">Stored encrypted (AES-256-GCM). Never displayed.</div></div>
+          <label>Own domains</label><input name="own_domains" placeholder="client.com, client.net">
+          <label>Feeds</label><input name="feeds" placeholder="all">
+          <label>Collection frequency</label><div><select name="collect_every">
+            <option value="5">every 5 min</option><option value="30">every 30 min</option><option value="60">every 60 min</option>
+            <option value="180">every 3 hours</option><option value="360">every 6 hours</option><option value="720">every 12 hours</option>
+            <option value="1440">every 24 hours</option><option value="0">manual</option></select>
+            <div class="muted" style="font-size:12px">Automatic collection is done by the background worker; “manual” = only the Collect now button.</div></div>
+          <label>Active</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="active" checked> collect data</label>
           <label></label>
           <div class="row">
-            <button type="button" class="btn sec" id="kTest">Testiraj vezu</button>
-            <button type="button" class="btn" id="kSave">Spremi</button>
-            <button type="button" class="btn sec" id="kCollect">Prikupi sada</button>
-            <button type="button" class="btn danger hidden" id="kDelete">Obriši tenant</button>
-            <select id="kReset" title="Kod prvog prikupljanja ili ponovnog postavljanja kursora"><option value="">bez reseta</option><option value="24">reset 24 h</option><option value="72">reset 3 dana</option><option value="168">reset 7 dana</option></select>
+            <button type="button" class="btn sec" id="kTest">Test connection</button>
+            <button type="button" class="btn" id="kSave">Save</button>
+            <button type="button" class="btn sec" id="kCollect">Collect now</button>
+            <button type="button" class="btn danger hidden" id="kDelete">Delete tenant</button>
+            <select id="kReset" title="For the first collection or a cursor reset"><option value="">no reset</option><option value="24">reset 24 h</option><option value="72">reset 3 days</option><option value="168">reset 7 days</option></select>
           </div>
         </form>
         <div id="kMsg"></div>
@@ -322,67 +322,67 @@
   <section id="v-mail" class="hidden">
     <div class="grid two">
       <div class="card">
-        <h2>Slanje maila</h2>
-        <p class="muted" style="margin-top:0">Zajednička postavka za cijelu aplikaciju: vrijedi za sve klijente i sve zakazane izvještaje.</p>
+        <h2>Outgoing mail</h2>
+        <p class="muted" style="margin-top:0">Shared setting for the whole application: applies to all clients and all scheduled reports.</p>
         <div id="mLegacy"></div>
         <form id="mForm" class="form" onsubmit="return false" autocomplete="off">
-          <label>Način slanja</label><select name="provider">
-            <option value="none">Isključeno</option><option value="smtp">SMTP</option><option value="m365">Microsoft 365 (Graph, enterprise app)</option></select>
+          <label>Sending method</label><select name="provider">
+            <option value="none">Disabled</option><option value="smtp">SMTP</option><option value="m365">Microsoft 365 (Graph, enterprise app)</option></select>
           <div class="mgrp" data-p="smtp m365">
-            <label>Adresa pošiljatelja</label><input name="sender" type="email" placeholder="izvjestaji@primjer.hr">
-            <label>Ime pošiljatelja</label><input name="sender_name" placeholder="Sigurnosni izvještaji">
+            <label>Sender address</label><input name="sender" type="email" placeholder="izvjestaji@primjer.hr">
+            <label>Sender name</label><input name="sender_name" placeholder="Security reports">
           </div>
           <div class="mgrp" data-p="smtp">
-            <label>SMTP poslužitelj</label><input name="smtp_host" placeholder="smtp.example.com">
-            <label>Sigurnost</label><div class="row"><select name="smtp_security">
-              <option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">bez šifriranja</option></select>
+            <label>SMTP server</label><input name="smtp_host" placeholder="smtp.example.com">
+            <label>Security</label><div class="row"><select name="smtp_security">
+              <option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">no encryption</option></select>
               <span class="muted">port</span><input name="smtp_port" type="number" min="1" max="65535" style="width:90px"></div>
-            <label>Korisničko ime</label><input name="smtp_user" autocomplete="off" placeholder="prazno = bez prijave (relay)">
-            <label>Lozinka</label><div><input name="smtp_pass" type="password" autocomplete="new-password">
-              <div class="muted" style="font-size:12px">Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.</div></div>
-            <label>TLS certifikat</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="smtp_verify" checked> provjeravati certifikat poslužitelja</label>
+            <label>Username</label><input name="smtp_user" autocomplete="off" placeholder="empty = no login (relay)">
+            <label>Password</label><div><input name="smtp_pass" type="password" autocomplete="new-password">
+              <div class="muted" style="font-size:12px">Stored encrypted (AES-256-GCM). Never displayed.</div></div>
+            <label>TLS certificate</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="smtp_verify" checked> verify the server certificate</label>
           </div>
           <div class="mgrp" data-p="m365">
             <label>Tenant ID</label><input name="tenant_id" placeholder="00000000-0000-0000-0000-000000000000">
             <label>Client ID</label><div><input name="client_id" placeholder="00000000-0000-0000-0000-000000000000">
-              <div class="muted" style="font-size:12px">Application (client) ID iz Entra app registracije</div></div>
+              <div class="muted" style="font-size:12px">Application (client) ID from the Entra app registration</div></div>
           </div>
           <div class="mgrp" data-p="smtp m365">
-            <label>Automatsko slanje</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled"> šalji zakazane izvještaje primateljima</label>
+            <label>Automatic sending</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled"> send scheduled reports to recipients</label>
           </div>
           <label></label>
           <div class="row">
-            <button type="button" class="btn" id="mSave">Spremi</button>
-            <button type="button" class="btn sec" id="mTest" title="Sprema postavke i provjerava vezu; ništa ne šalje">Spremi i testiraj vezu</button>
+            <button type="button" class="btn" id="mSave">Save</button>
+            <button type="button" class="btn sec" id="mTest" title="Saves the settings and checks the connection; sends nothing">Save and test connection</button>
           </div>
           <div class="mgrp" data-p="smtp m365">
-            <label>Probna poruka</label>
-            <div class="row"><input id="mTo" type="email" placeholder="ime@primjer.hr" style="flex:1;min-width:180px"><button type="button" class="btn sec" id="mSend">Pošalji probnu poruku</button></div>
+            <label>Test message</label>
+            <div class="row"><input id="mTo" type="email" placeholder="ime@primjer.hr" style="flex:1;min-width:180px"><button type="button" class="btn sec" id="mSend">Send test message</button></div>
           </div>
         </form>
         <div id="mMsg"></div>
       </div>
       <div class="card mgrp-card" id="mCertCard">
-        <h2>Certifikat za Microsoft 365</h2>
+        <h2>Certificate for Microsoft 365</h2>
         <div id="mCert"></div>
         <p class="row" style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn" id="mCertGen">Generiraj certifikat</button>
-          <button type="button" class="btn sec hidden" id="mCertDl">Preuzmi certifikat (.cer)</button>
+          <button type="button" class="btn" id="mCertGen">Generate certificate</button>
+          <button type="button" class="btn sec hidden" id="mCertDl">Download certificate (.cer)</button>
         </p>
         <div id="mCertMsg"></div>
-        <h2 style="margin-top:18px">Postavljanje u Entri</h2>
+        <h2 style="margin-top:18px">Setup in Entra</h2>
         <ol class="steps">
-          <li>Entra ID &gt; App registrations &gt; New registration (samo ovaj tenant). Prepišite Application (client) ID i Directory (tenant) ID.</li>
+          <li>Entra ID &gt; App registrations &gt; New registration (this tenant only). Copy the Application (client) ID and Directory (tenant) ID.</li>
           <li>Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates &amp; secrets &gt; Certificates &gt; Upload certificate. Otisak u Entri mora biti isti kao gore.</li>
-          <li>Pravo slanja dodijelite u Exchange Onlineu preko RBAC for Applications, ograničeno na sandučić pošiljatelja (vidi dokumentaciju, poglavlje Microsoft 365). Mail.Send u Entri nije potreban.</li>
-          <li>Upišite Tenant ID, Client ID i adresu pošiljatelja, pa Spremi i testiraj vezu.</li>
+          <li>Grant the send right in Exchange Online via RBAC for Applications, scoped to the sender mailbox (see the documentation, Microsoft 365 chapter). Mail.Send in Entra is not needed.</li>
+          <li>Enter the Tenant ID, Client ID and sender address, then Save and test connection.</li>
         </ol>
-        <p class="muted" style="font-size:12px">Privatni ključ ostaje na poslužitelju, šifriran u bazi; iz sučelja se može preuzeti samo javni certifikat.</p>
+        <p class="muted" style="font-size:12px">The private key stays on the server, encrypted in the database; only the public certificate can be downloaded from the console.</p>
       </div>
       <div class="card" id="mSmtpCard">
         <h2>SMTP</h2>
-        <p>Za Microsoft 365 preko SMTP-a: smtp.office365.com, STARTTLS, port 587 (zahtijeva SMTP AUTH na sandučiću). Za interni relay bez prijave ostavite korisničko ime prazno.</p>
-        <p class="muted">Test veze se spaja i prijavljuje na poslužitelj, ali ne šalje poruku.</p>
+        <p>For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.</p>
+        <p class="muted">The connection test connects and logs in to the server but sends no message.</p>
       </div>
     </div>
   </section>
@@ -393,11 +393,288 @@
 <aside id="drawer"></aside>
 
 <script>
-// ---------------- Jezik (en zadano, hr) ----------------
-// Ključ je hrvatski tekst; za engleski se uzima prijevod iz EN. Statični tekst stranice prevodi applyLang().
-const EN = { "(bez predmeta)": "(no subject)", "(nepoznato)": "(unknown)", "(vlastite domene: {d})": "(own domains: {d})", "+, prikazano 500": "+, showing 500", ", prikazano {n}": ", showing {n}", "Akcija": "Action", "Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.": "Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.", "Click-time klikovi": "Click-time clicks", "Datoteka": "File", "Dohvaćanje": "Collection", "Dolaznih poruka": "Inbound messages", "Dolazno": "Inbound", "Domena": "Domain", "ESC korisnik": "ESC user", "Watchpost": "Watchpost", "Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).": "Encryption master key: {k} (back it up; without it, passwords must be entered again).", "Gotovo: {s}": "Done: {s}", "IP / država": "IP / country", "Incidenti": "Incidents", "Isolation događaji": "Isolation events", "Još nema zakazanih izvještaja.": "No scheduled reports yet.", "Kategorija": "Category", "Klijent": "Client", "Klijent „{id}” je obrisan.": "Client “{id}” has been deleted.", "Kliknite Spremi da se lozinka spremi.": "Click Save to store the password.", "Klikovi": "Clicks", "Kolektor još nije pokrenut.": "The collector has not run yet.", "Korisnik": "User", "Lozinka": "Password", "Metoda": "Method", "Napomena": "Note", "Napravi sada": "Run now", "Naziv": "Name", "Naziv / URL": "Name / URL", "Nema incidenata.": "No incidents.", "Nema klijenata.": "No clients.", "Nema klikova.": "No clicks.", "Nema podataka u logovima.": "No data in the logs.", "Nema podataka za odabrano razdoblje.": "No data for the selected period.", "Nema podataka. Pokrenite <b>python demo_data.py</b> za demo ili <b>python esc_collector.py</b> za stvarne podatke.": "No data. Run <b>python demo_data.py</b> for a demo or <b>python esc_collector.py</b> for real data.", "Nema.": "None.", "Novi klijent": "New client", "Obrisati raspored?": "Delete this schedule?", "Obriši": "Delete", "Odlazno": "Outbound", "Pogođeni primatelji": "Affected recipients", "Poruka": "Messages", "Poruke": "Messages", "Poslati izvještaj „{n}” s {s} na: {r}?": "Send report “{n}” from {s} to: {r}?", "Pošalji sada": "Send now", "Pošiljatelj": "Sender", "Predmet": "Subject", "Predmet poruke": "Message subject", "Presuda": "Verdict", "Prijetnje": "Threats", "Prijetnje (malware + phishing)": "Threats (malware + phishing)", "Prikazani su demo podaci (kolektor još nije pokrenut).": "Showing demo data (the collector has not run yet).", "Prilozi i linkovi": "Attachments and links", "Primatelj": "Recipient", "Primatelji": "Recipients", "Pronađeno: {n}": "Found: {n}", "Provjeravam vezu…": "Checking connection…", "Raspored": "Schedule", "Raspored „{n}” je spremljen. Sljedeće izvođenje: {d}.": "Schedule “{n}” saved. Next run: {d}.", "Razdoblje / format": "Period / format", "Rizik": "Risk", "SHA-256 / rizik": "SHA-256 / risk", "Servis": "Service", "Sirovi zapis (JSON)": "Raw record (JSON)", "Sirovi zapisi": "Raw records", "Slanje e-mailom nije podešeno; zakazani izvještaji spremaju se u mapu reports.": "E-mail sending is not configured; scheduled reports are saved to the reports folder.", "Slanje nije podešeno (vidi dokumentaciju, poglavlje Microsoft 365).": "Sending is not configured (see the documentation, Microsoft 365 chapter).", "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (mail.enabled). „Pošalji sada” radi ručno.": "Sending from {s} is configured, but automatic sending is disabled (mail.enabled). “Send now” works manually.", "Slična domeni": "Look-alike of", "Sljedeće": "Next", "Smjer": "Direction", "Spremi i zakaži": "Save and schedule", "Spremi izmjene": "Save changes", "Spremljeno.": "Saved.", "Status se osvježava u tablici.": "The status refreshes in the table.", "Sve domene": "All domains", "Sve kategorije": "All categories", "Težina": "Severity", "Tip": "Type", "UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt": "WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt", "Ukupno poruka": "Total messages", "Upišite datum početka.": "Enter a start date.", "Uredi": "Edit", "Uredi: {n}": "Edit: {n}", "Uređujete raspored „{n}”.": "Editing schedule “{n}”.", "Veličina": "Size", "Vrijeme": "Time", "Vrijeme klika": "Click time", "Za potvrdu upišite oznaku klijenta:": "To confirm, type the client ID:", "Za raspored odaberite zadnjih N dana, prošli tjedan ili prošli mjesec (fiksni datumi su samo za jednokratni izvještaj).": "For a schedule choose last N days, previous week or previous month (fixed dates are for one-off reports only).", "Zadnje": "Last", "Zadnje prikupljanje": "Last collection", "Zakazani izvještaji šalju se s {s} (HTML u tijelu, PDF u privitku).": "Scheduled reports are sent from {s} (HTML in the body, PDF attached).", "Zapisa": "Records", "Zatvori": "Close", "akcija": "action", "bez TLS-a": "no TLS", "dnevno u {h} h": "daily at {h}:00", "dol.": "in", "izl.": "out", "odl.": "out", "neaktivan": "inactive", "nema": "none", "prošli mjesec": "previous month", "prošli tjedan": "previous week", "radim…": "working…", "rizik": "risk", "ručno": "manual", "spremljena": "stored", "sve dolazne": "all inbound", "sve odlazne": "all outbound", "u tijeku…": "running…", "za": "to", "zadnjih {n} dana": "last {n} days", "{d} u {h} h": "{d} at {h}:00", "{n}. u mjesecu": "day {n} of the month", "{n}. u mjesecu u {h} h": "day {n} of the month at {h}:00", "šaljem…": "sending…", "upišite lozinku": "enter password", "•••••••• (prazno = bez promjene)": "•••••••• (empty = unchanged)", "Ostalo": "Other", "Čisto": "Clean", "Email Security.cloud analitika": "Email Security.cloud analytics", "Pregled": "Overview", "Pretraga poruka": "Message search", "Top liste": "Top lists", "Autentikacija": "Authentication", "Izvještaj": "Report", "Klijenti": "Clients", "Razdoblje": "Period", "Zadnja 24 h": "Last 24 h", "7 dana": "7 days", "30 dana": "30 days", "90 dana": "90 days", "Svi smjerovi": "All directions", "Promet po danu i kategoriji": "Traffic by day and category", "Udio kategorija": "Category share", "Najnoviji incidenti": "Latest incidents", "Sve težine": "All severities", "Incidenti po servisu": "Incidents by service", "Bilo što: adresa, predmet, IP, URL, hash": "Anything: address, subject, IP, URL, hash", "Traži": "Search", "Najnapadaniji primatelji (pogođeni: malware, phishing, policy, ostalo)": "Most attacked recipients (affected: malware, phishing, policy, other)", "Domene pošiljatelja prijetnji": "Threat sender domains", "IP adrese pošiljatelja prijetnji": "Threat sender IP addresses", "Države podrijetla prijetnji": "Threat countries of origin", "Korisnici s najviše klikova": "Users with the most clicks", "Što je click-time": "What is click-time", "Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.": "Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.", "Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom": "Sender domains with SPF/DKIM/DMARC failures or look-alike names", "Baza": "Database", "Pokretanja kolektora": "Collector runs", "Novi izvještaj": "New report", "Zadnjih": "Last", "dana": "days", "Prošli tjedan (pon–ned)": "Previous week (Mon–Sun)", "Prošli mjesec": "Previous month", "Od": "From", "do": "to", "(samo za jednokratni izvještaj)": "(one-off report only)", "Dolazne domene": "Inbound domains", "primatelji": "recipients", "sve": "all", "ništa": "none", "· popis iz logova, zadnjih 90 dana": "· list from logs, last 90 days", "Odlazne domene": "Outbound domains", "pošiljatelji": "senders", "Dnevno": "Daily", "Tjedno": "Weekly", "Mjesečno": "Monthly", "u": "at", "Jezik izvještaja": "Report language", "ime@klijent.hr, drugi@klijent.hr": "name@client.com, other@client.com", "Naziv rasporeda": "Schedule name", "npr. Tjedni izvještaj": "e.g. Weekly report", "Prikaži": "Preview", "Preuzmi PDF": "Download PDF", "Odustani od izmjene": "Cancel editing", "Zakazani izvještaji": "Scheduled reports", "Pregled izvještaja": "Report preview", "Oznaka": "ID", "npr. acme": "e.g. acme", "mala slova, brojke, crtica; ne mijenja se": "lowercase letters, digits, hyphen; cannot be changed", "Naziv d.o.o.": "Company Ltd", "ESC servisni korisnik": "ESC service user", "svc-datafeed-api@klijent.hr": "svc-datafeed-api@client.com", "Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.": "Stored encrypted (AES-256-GCM). Never displayed.", "Vlastite domene": "Own domains", "klijent.hr, klijent.com": "client.com, client.net", "Feedovi": "Feeds", "Učestalost dohvaćanja": "Collection frequency", "svakih 5 min": "every 5 min", "svakih 30 min": "every 30 min", "svakih 60 min": "every 60 min", "svaka 3 sata": "every 3 hours", "svakih 6 sati": "every 6 hours", "svakih 12 sati": "every 12 hours", "svaka 24 sata": "every 24 hours", "Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.": "Automatic collection is done by the background worker; “manual” = only the Collect now button.", "Aktivan": "Active", "prikupljati podatke": "collect data", "Testiraj vezu": "Test connection", "Spremi": "Save", "Prikupi sada": "Collect now", "Obriši klijenta": "Delete client", "Kod prvog prikupljanja ili ponovnog postavljanja kursora": "For the first collection or a cursor reset", "bez reseta": "no reset", "reset 3 dana": "reset 3 days", "reset 7 dana": "reset 7 days", "Izvještaji": "Reports", "Jezik": "Language", "Postavke": "Settings", "Karantena": "Quarantine", "Admin karantena (malware, phishing, pravila)": "Admin quarantine (malware, phishing, policy)", "Spam karantena": "Spam quarantine", "Sve karantenirane poruke": "All quarantined messages", "Pošiljatelj, primatelj ili predmet": "Sender, recipient or subject", "Primatelji s najviše poruka u karanteni": "Recipients with the most quarantined messages", "O ovom prikazu": "About this view", "Popis je iz Data Feeda: poruke koje je Email Security.cloud stavio u karantenu (akcija Quarantined ili AV Quarantine PEN ID). Feed ne javlja je li poruka kasnije puštena ili obrisana; puštanje se radi u portalu (Admin Quarantine).": "This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).", "Poruke u karanteni": "Quarantined messages", "Ukupno u karanteni": "Total quarantined", "Razlog": "Reason", "PEN ID": "PEN ID", "Nema poruka u karanteni za odabrano razdoblje.": "No quarantined messages in the selected period.", "Admin karantena": "Admin quarantine", "poruka u admin karanteni": "messages in admin quarantine", "Otvori karantenu": "Open quarantine", "Slanje maila": "Outgoing mail", "Zajednička postavka za cijelu aplikaciju: vrijedi za sve klijente i sve zakazane izvještaje.": "Shared setting for the whole application: applies to all clients and all scheduled reports.", "Način slanja": "Sending method", "Isključeno": "Disabled", "Microsoft 365 (Graph, enterprise app)": "Microsoft 365 (Graph, enterprise app)", "Adresa pošiljatelja": "Sender address", "Ime pošiljatelja": "Sender name", "Sigurnosni izvještaji": "Security reports", "SMTP poslužitelj": "SMTP server", "Sigurnost": "Security", "bez šifriranja": "no encryption", "port": "port", "Korisničko ime": "Username", "prazno = bez prijave (relay)": "empty = no login (relay)", "TLS certifikat": "TLS certificate", "provjeravati certifikat poslužitelja": "verify the server certificate", "Application (client) ID iz Entra app registracije": "Application (client) ID from the Entra app registration", "Automatsko slanje": "Automatic sending", "šalji zakazane izvještaje primateljima": "send scheduled reports to recipients", "Spremi i testiraj vezu": "Save and test connection", "Sprema postavke i provjerava vezu; ništa ne šalje": "Saves the settings and checks the connection; sends nothing", "Probna poruka": "Test message", "Pošalji probnu poruku": "Send test message", "Certifikat za Microsoft 365": "Certificate for Microsoft 365", "Generiraj certifikat": "Generate certificate", "Generiraj novi certifikat": "Generate new certificate", "Preuzmi certifikat (.cer)": "Download certificate (.cer)", "Postavljanje u Entri": "Setup in Entra", "Entra ID > App registrations > New registration (samo ovaj tenant). Prepišite Application (client) ID i Directory (tenant) ID.": "Entra ID > App registrations > New registration (this tenant only). Copy the Application (client) ID and Directory (tenant) ID.", "Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates & secrets > Certificates > Upload certificate. Otisak u Entri mora biti isti kao gore.": "Generate the certificate here and download the .cer. In the app: Certificates & secrets > Certificates > Upload certificate. The thumbprint in Entra must match the one above.", "Pravo slanja dodijelite u Exchange Onlineu preko RBAC for Applications, ograničeno na sandučić pošiljatelja (vidi dokumentaciju, poglavlje Microsoft 365). Mail.Send u Entri nije potreban.": "Grant the send right in Exchange Online via RBAC for Applications, scoped to the sender mailbox (see the documentation, Microsoft 365 chapter). Mail.Send in Entra is not needed.", "Upišite Tenant ID, Client ID i adresu pošiljatelja, pa Spremi i testiraj vezu.": "Enter the Tenant ID, Client ID and sender address, then Save and test connection.", "Privatni ključ ostaje na poslužitelju, šifriran u bazi; iz sučelja se može preuzeti samo javni certifikat.": "The private key stays on the server, encrypted in the database; only the public certificate can be downloaded from the console.", "Za Microsoft 365 preko SMTP-a: smtp.office365.com, STARTTLS, port 587 (zahtijeva SMTP AUTH na sandučiću). Za interni relay bez prijave ostavite korisničko ime prazno.": "For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.", "Test veze se spaja i prijavljuje na poslužitelj, ali ne šalje poruku.": "The connection test connects and logs in to the server but sends no message.", "Trenutno se koriste postavke iz okoline (compose / config.json). Nakon spremanja vrijede postavke iz konzole.": "Settings from the environment (compose / config.json) are currently in use. Once you save, the console settings apply.", "Izvor": "Source", "generiran u konzoli (ključ šifriran u bazi)": "generated in the console (key encrypted in the database)", "datoteka na poslužitelju: {p}": "file on the server: {p}", "Otisak (thumbprint)": "Thumbprint", "Vrijedi do": "Valid until", "Certifikat još nije napravljen.": "No certificate has been created yet.", "Upišite adresu za probnu poruku.": "Enter an address for the test message.", "Novi certifikat zamjenjuje postojeći. Slanje preko M365 radi tek kad novi .cer uploadate u Entra app (Certificates & secrets). Nastaviti?": "The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?", "Certifikat je napravljen. Preuzmite .cer i uploadajte ga u Entra app registraciju.": "Certificate created. Download the .cer and upload it to the Entra app registration.", "Slanje nije podešeno (Postavke > Slanje maila).": "Sending is not configured (Settings > Outgoing mail).", "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (Postavke > Slanje maila). „Pošalji sada” radi ručno.": "Sending from {s} is configured, but automatic sending is disabled (Settings > Outgoing mail). “Send now” works manually.", "Tenant ID": "Tenant ID", "Client ID": "Client ID", "SMTP": "SMTP", "STARTTLS": "STARTTLS", "SSL/TLS": "SSL/TLS" };
+// ---------------- Language (en default, hr) ----------------
+// Source text is English; Croatian comes from HR. Static page text is translated by applyLang().
+const HR = {
+  "(no subject)": "(bez predmeta)",
+  "(unknown)": "(nepoznato)",
+  "(own domains: {d})": "(vlastite domene: {d})",
+  "+, showing 500": "+, prikazano 500",
+  ", showing {n}": ", prikazano {n}",
+  "Action": "Akcija",
+  "Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.": "Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.",
+  "Click-time clicks": "Click-time klikovi",
+  "File": "Datoteka",
+  "Collection": "Dohvaćanje",
+  "Inbound messages": "Dolaznih poruka",
+  "Inbound": "Dolazno",
+  "Domain": "Domena",
+  "ESC user": "ESC korisnik",
+  "Encryption master key: {k} (back it up; without it, passwords must be entered again).": "Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).",
+  "Done: {s}": "Gotovo: {s}",
+  "IP / country": "IP / država",
+  "Incidents": "Incidenti",
+  "Isolation events": "Isolation događaji",
+  "No scheduled reports yet.": "Još nema zakazanih izvještaja.",
+  "Category": "Kategorija",
+  "Client": "Klijent",
+  "Client “{id}” has been deleted.": "Klijent „{id}” je obrisan.",
+  "Click Save to store the password.": "Kliknite Spremi da se lozinka spremi.",
+  "Clicks": "Klikovi",
+  "The collector has not run yet.": "Kolektor još nije pokrenut.",
+  "User": "Korisnik",
+  "Password": "Lozinka",
+  "Method": "Metoda",
+  "Note": "Napomena",
+  "Run now": "Napravi sada",
+  "Name": "Naziv",
+  "Name / URL": "Naziv / URL",
+  "No incidents.": "Nema incidenata.",
+  "No clients.": "Nema klijenata.",
+  "No clicks.": "Nema klikova.",
+  "No data in the logs.": "Nema podataka u logovima.",
+  "No data for the selected period.": "Nema podataka za odabrano razdoblje.",
+  "No data. Run <b>python demo_data.py</b> for a demo or <b>python esc_collector.py</b> for real data.": "Nema podataka. Pokrenite <b>python demo_data.py</b> za demo ili <b>python esc_collector.py</b> za stvarne podatke.",
+  "None.": "Nema.",
+  "New client": "Novi klijent",
+  "Delete this schedule?": "Obrisati raspored?",
+  "Delete": "Obriši",
+  "Outbound": "Odlazno",
+  "Affected recipients": "Pogođeni primatelji",
+  "Messages": "Poruka",
+  "Messages": "Poruke",
+  "Send report “{n}” from {s} to: {r}?": "Poslati izvještaj „{n}” s {s} na: {r}?",
+  "Send now": "Pošalji sada",
+  "Sender": "Pošiljatelj",
+  "Subject": "Predmet",
+  "Message subject": "Predmet poruke",
+  "Verdict": "Presuda",
+  "Threats": "Prijetnje",
+  "Threats (malware + phishing)": "Prijetnje (malware + phishing)",
+  "Showing demo data (the collector has not run yet).": "Prikazani su demo podaci (kolektor još nije pokrenut).",
+  "Attachments and links": "Prilozi i linkovi",
+  "Recipient": "Primatelj",
+  "Recipients": "Primatelji",
+  "Found: {n}": "Pronađeno: {n}",
+  "Checking connection…": "Provjeravam vezu…",
+  "Schedule": "Raspored",
+  "Schedule “{n}” saved. Next run: {d}.": "Raspored „{n}” je spremljen. Sljedeće izvođenje: {d}.",
+  "Period / format": "Razdoblje / format",
+  "Risk": "Rizik",
+  "SHA-256 / risk": "SHA-256 / rizik",
+  "Service": "Servis",
+  "Raw record (JSON)": "Sirovi zapis (JSON)",
+  "Raw records": "Sirovi zapisi",
+  "E-mail sending is not configured; scheduled reports are saved to the reports folder.": "Slanje e-mailom nije podešeno; zakazani izvještaji spremaju se u mapu reports.",
+  "Sending is not configured (see the documentation, Microsoft 365 chapter).": "Slanje nije podešeno (vidi dokumentaciju, poglavlje Microsoft 365).",
+  "Sending from {s} is configured, but automatic sending is disabled (mail.enabled). “Send now” works manually.": "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (mail.enabled). „Pošalji sada” radi ručno.",
+  "Look-alike of": "Slična domeni",
+  "Next": "Sljedeće",
+  "Direction": "Smjer",
+  "Save and schedule": "Spremi i zakaži",
+  "Save changes": "Spremi izmjene",
+  "Saved.": "Spremljeno.",
+  "The status refreshes in the table.": "Status se osvježava u tablici.",
+  "All domains": "Sve domene",
+  "All categories": "Sve kategorije",
+  "Severity": "Težina",
+  "Type": "Tip",
+  "WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt": "UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt",
+  "Total messages": "Ukupno poruka",
+  "Enter a start date.": "Upišite datum početka.",
+  "Edit": "Uredi",
+  "Edit: {n}": "Uredi: {n}",
+  "Editing schedule “{n}”.": "Uređujete raspored „{n}”.",
+  "Size": "Veličina",
+  "Time": "Vrijeme",
+  "Click time": "Vrijeme klika",
+  "To confirm, type the client ID:": "Za potvrdu upišite oznaku klijenta:",
+  "For a schedule choose last N days, previous week or previous month (fixed dates are for one-off reports only).": "Za raspored odaberite zadnjih N dana, prošli tjedan ili prošli mjesec (fiksni datumi su samo za jednokratni izvještaj).",
+  "Last": "Zadnje",
+  "Last collection": "Zadnje prikupljanje",
+  "Scheduled reports are sent from {s} (HTML in the body, PDF attached).": "Zakazani izvještaji šalju se s {s} (HTML u tijelu, PDF u privitku).",
+  "Records": "Zapisa",
+  "Close": "Zatvori",
+  "action": "akcija",
+  "no TLS": "bez TLS-a",
+  "daily at {h}:00": "dnevno u {h} h",
+  "in": "dol.",
+  "out": "izl.",
+  "out": "odl.",
+  "inactive": "neaktivan",
+  "none": "nema",
+  "previous month": "prošli mjesec",
+  "previous week": "prošli tjedan",
+  "working…": "radim…",
+  "risk": "rizik",
+  "manual": "ručno",
+  "stored": "spremljena",
+  "all inbound": "sve dolazne",
+  "all outbound": "sve odlazne",
+  "running…": "u tijeku…",
+  "to": "za",
+  "last {n} days": "zadnjih {n} dana",
+  "{d} at {h}:00": "{d} u {h} h",
+  "day {n} of the month": "{n}. u mjesecu",
+  "day {n} of the month at {h}:00": "{n}. u mjesecu u {h} h",
+  "sending…": "šaljem…",
+  "enter password": "upišite lozinku",
+  "•••••••• (empty = unchanged)": "•••••••• (prazno = bez promjene)",
+  "Other": "Ostalo",
+  "Clean": "Čisto",
+  "Email Security.cloud analytics": "Email Security.cloud analitika",
+  "Overview": "Pregled",
+  "Message search": "Pretraga poruka",
+  "Top lists": "Top liste",
+  "Authentication": "Autentikacija",
+  "Report": "Izvještaj",
+  "Clients": "Klijenti",
+  "Period": "Razdoblje",
+  "Last 24 h": "Zadnja 24 h",
+  "7 days": "7 dana",
+  "30 days": "30 dana",
+  "90 days": "90 dana",
+  "All directions": "Svi smjerovi",
+  "Traffic by day and category": "Promet po danu i kategoriji",
+  "Category share": "Udio kategorija",
+  "Latest incidents": "Najnoviji incidenti",
+  "All severities": "Sve težine",
+  "Incidents by service": "Incidenti po servisu",
+  "Anything: address, subject, IP, URL, hash": "Bilo što: adresa, predmet, IP, URL, hash",
+  "Search": "Traži",
+  "Most attacked recipients (affected: malware, phishing, policy, other)": "Najnapadaniji primatelji (pogođeni: malware, phishing, policy, ostalo)",
+  "Threat sender domains": "Domene pošiljatelja prijetnji",
+  "Threat sender IP addresses": "IP adrese pošiljatelja prijetnji",
+  "Threat countries of origin": "Države podrijetla prijetnji",
+  "Users with the most clicks": "Korisnici s najviše klikova",
+  "What is click-time": "Što je click-time",
+  "Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.": "Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.",
+  "Sender domains with SPF/DKIM/DMARC failures or look-alike names": "Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom",
+  "Database": "Baza",
+  "Collector runs": "Pokretanja kolektora",
+  "New report": "Novi izvještaj",
+  "Last": "Zadnjih",
+  "days": "dana",
+  "Previous week (Mon–Sun)": "Prošli tjedan (pon–ned)",
+  "Previous month": "Prošli mjesec",
+  "From": "Od",
+  "to": "do",
+  "(one-off report only)": "(samo za jednokratni izvještaj)",
+  "Inbound domains": "Dolazne domene",
+  "recipients": "primatelji",
+  "all": "sve",
+  "none": "ništa",
+  "· list from logs, last 90 days": "· popis iz logova, zadnjih 90 dana",
+  "Outbound domains": "Odlazne domene",
+  "senders": "pošiljatelji",
+  "Daily": "Dnevno",
+  "Weekly": "Tjedno",
+  "Monthly": "Mjesečno",
+  "at": "u",
+  "Report language": "Jezik izvještaja",
+  "name@client.com, other@client.com": "ime@klijent.hr, drugi@klijent.hr",
+  "Schedule name": "Naziv rasporeda",
+  "e.g. Weekly report": "npr. Tjedni izvještaj",
+  "Preview": "Prikaži",
+  "Download PDF": "Preuzmi PDF",
+  "Cancel editing": "Odustani od izmjene",
+  "Scheduled reports": "Zakazani izvještaji",
+  "Report preview": "Pregled izvještaja",
+  "ID": "Oznaka",
+  "e.g. acme": "npr. acme",
+  "lowercase letters, digits, hyphen; cannot be changed": "mala slova, brojke, crtica; ne mijenja se",
+  "Company Ltd": "Naziv d.o.o.",
+  "ESC service user": "ESC servisni korisnik",
+  "svc-datafeed-api@client.com": "svc-datafeed-api@klijent.hr",
+  "Stored encrypted (AES-256-GCM). Never displayed.": "Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.",
+  "Own domains": "Vlastite domene",
+  "client.com, client.net": "klijent.hr, klijent.com",
+  "Feeds": "Feedovi",
+  "Collection frequency": "Učestalost dohvaćanja",
+  "every 5 min": "svakih 5 min",
+  "every 30 min": "svakih 30 min",
+  "every 60 min": "svakih 60 min",
+  "every 3 hours": "svaka 3 sata",
+  "every 6 hours": "svakih 6 sati",
+  "every 12 hours": "svakih 12 sati",
+  "every 24 hours": "svaka 24 sata",
+  "Automatic collection is done by the background worker; “manual” = only the Collect now button.": "Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.",
+  "Active": "Aktivan",
+  "collect data": "prikupljati podatke",
+  "Test connection": "Testiraj vezu",
+  "Save": "Spremi",
+  "Collect now": "Prikupi sada",
+  "Delete client": "Obriši klijenta",
+  "For the first collection or a cursor reset": "Kod prvog prikupljanja ili ponovnog postavljanja kursora",
+  "no reset": "bez reseta",
+  "reset 3 days": "reset 3 dana",
+  "reset 7 days": "reset 7 dana",
+  "Reports": "Izvještaji",
+  "Language": "Jezik",
+  "Settings": "Postavke",
+  "Quarantine": "Karantena",
+  "Admin quarantine (malware, phishing, policy)": "Admin karantena (malware, phishing, pravila)",
+  "Spam quarantine": "Spam karantena",
+  "All quarantined messages": "Sve karantenirane poruke",
+  "Sender, recipient or subject": "Pošiljatelj, primatelj ili predmet",
+  "Recipients with the most quarantined messages": "Primatelji s najviše poruka u karanteni",
+  "About this view": "O ovom prikazu",
+  "This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).": "Popis je iz Data Feeda: poruke koje je Email Security.cloud stavio u karantenu (akcija Quarantined ili AV Quarantine PEN ID). Feed ne javlja je li poruka kasnije puštena ili obrisana; puštanje se radi u portalu (Admin Quarantine).",
+  "Quarantined messages": "Poruke u karanteni",
+  "Total quarantined": "Ukupno u karanteni",
+  "Reason": "Razlog",
+  "No quarantined messages in the selected period.": "Nema poruka u karanteni za odabrano razdoblje.",
+  "Admin quarantine": "Admin karantena",
+  "messages in admin quarantine": "poruka u admin karanteni",
+  "Open quarantine": "Otvori karantenu",
+  "Outgoing mail": "Slanje maila",
+  "Shared setting for the whole application: applies to all clients and all scheduled reports.": "Zajednička postavka za cijelu aplikaciju: vrijedi za sve klijente i sve zakazane izvještaje.",
+  "Sending method": "Način slanja",
+  "Disabled": "Isključeno",
+  "Sender address": "Adresa pošiljatelja",
+  "Sender name": "Ime pošiljatelja",
+  "Security reports": "Sigurnosni izvještaji",
+  "SMTP server": "SMTP poslužitelj",
+  "Security": "Sigurnost",
+  "no encryption": "bez šifriranja",
+  "Username": "Korisničko ime",
+  "empty = no login (relay)": "prazno = bez prijave (relay)",
+  "TLS certificate": "TLS certifikat",
+  "verify the server certificate": "provjeravati certifikat poslužitelja",
+  "Application (client) ID from the Entra app registration": "Application (client) ID iz Entra app registracije",
+  "Automatic sending": "Automatsko slanje",
+  "send scheduled reports to recipients": "šalji zakazane izvještaje primateljima",
+  "Save and test connection": "Spremi i testiraj vezu",
+  "Saves the settings and checks the connection; sends nothing": "Sprema postavke i provjerava vezu; ništa ne šalje",
+  "Test message": "Probna poruka",
+  "Send test message": "Pošalji probnu poruku",
+  "Certificate for Microsoft 365": "Certifikat za Microsoft 365",
+  "Generate certificate": "Generiraj certifikat",
+  "Generate new certificate": "Generiraj novi certifikat",
+  "Download certificate (.cer)": "Preuzmi certifikat (.cer)",
+  "Setup in Entra": "Postavljanje u Entri",
+  "Entra ID > App registrations > New registration (this tenant only). Copy the Application (client) ID and Directory (tenant) ID.": "Entra ID > App registrations > New registration (samo ovaj tenant). Prepišite Application (client) ID i Directory (tenant) ID.",
+  "Generate the certificate here and download the .cer. In the app: Certificates & secrets > Certificates > Upload certificate. The thumbprint in Entra must match the one above.": "Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates & secrets > Certificates > Upload certificate. Otisak u Entri mora biti isti kao gore.",
+  "Grant the send right in Exchange Online via RBAC for Applications, scoped to the sender mailbox (see the documentation, Microsoft 365 chapter). Mail.Send in Entra is not needed.": "Pravo slanja dodijelite u Exchange Onlineu preko RBAC for Applications, ograničeno na sandučić pošiljatelja (vidi dokumentaciju, poglavlje Microsoft 365). Mail.Send u Entri nije potreban.",
+  "Enter the Tenant ID, Client ID and sender address, then Save and test connection.": "Upišite Tenant ID, Client ID i adresu pošiljatelja, pa Spremi i testiraj vezu.",
+  "The private key stays on the server, encrypted in the database; only the public certificate can be downloaded from the console.": "Privatni ključ ostaje na poslužitelju, šifriran u bazi; iz sučelja se može preuzeti samo javni certifikat.",
+  "For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.": "Za Microsoft 365 preko SMTP-a: smtp.office365.com, STARTTLS, port 587 (zahtijeva SMTP AUTH na sandučiću). Za interni relay bez prijave ostavite korisničko ime prazno.",
+  "The connection test connects and logs in to the server but sends no message.": "Test veze se spaja i prijavljuje na poslužitelj, ali ne šalje poruku.",
+  "Settings from the environment (compose / config.json) are currently in use. Once you save, the console settings apply.": "Trenutno se koriste postavke iz okoline (compose / config.json). Nakon spremanja vrijede postavke iz konzole.",
+  "Source": "Izvor",
+  "generated in the console (key encrypted in the database)": "generiran u konzoli (ključ šifriran u bazi)",
+  "file on the server: {p}": "datoteka na poslužitelju: {p}",
+  "Thumbprint": "Otisak (thumbprint)",
+  "Valid until": "Vrijedi do",
+  "No certificate has been created yet.": "Certifikat još nije napravljen.",
+  "Enter an address for the test message.": "Upišite adresu za probnu poruku.",
+  "The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?": "Novi certifikat zamjenjuje postojeći. Slanje preko M365 radi tek kad novi .cer uploadate u Entra app (Certificates & secrets). Nastaviti?",
+  "Certificate created. Download the .cer and upload it to the Entra app registration.": "Certifikat je napravljen. Preuzmite .cer i uploadajte ga u Entra app registraciju.",
+  "Sending is not configured (Settings > Outgoing mail).": "Slanje nije podešeno (Postavke > Slanje maila).",
+  "Sending from {s} is configured, but automatic sending is disabled (Settings > Outgoing mail). “Send now” works manually.": "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (Postavke > Slanje maila). „Pošalji sada” radi ručno."
+};
 let LANG = "en"; try { LANG = localStorage.getItem("esc-lang") === "hr" ? "hr" : "en"; } catch {}
-const t = (k, v = {}) => { let s = LANG === "en" && EN[k] !== undefined ? EN[k] : k; return s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? ""); };
+const t = (k, v = {}) => { let s = LANG === "hr" && HR[k] !== undefined ? HR[k] : k; return s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? ""); };
 const tr = t;
 const ORIG = new WeakMap();
 function applyLang() {
@@ -408,7 +685,7 @@ function applyLang() {
   for (let n; (n = walk.nextNode());) {
     if (!ORIG.has(n)) ORIG.set(n, n.nodeValue);
     const o = ORIG.get(n), k = o.trim();
-    if (k && EN[k] !== undefined) n.nodeValue = o.replace(k, t(k));
+    if (k && HR[k] !== undefined) n.nodeValue = o.replace(k, t(k));
   }
   document.querySelectorAll("[placeholder],[title]").forEach(el => {
     if (el.closest("#drawer,[data-dyn]")) return;
@@ -421,7 +698,7 @@ function applyLang() {
 }
 document.querySelectorAll(".ddl").forEach(b => b.onclick = () => { $("#lang").value = b.dataset.lang; $("#lang").onchange(); });
 
-const CAT = {"Malware":"--c-malware","Phishing/BEC":"--c-phish","Spam":"--c-spam","Policy":"--c-policy","Ostalo":"--c-other","Čisto":"--c-clean"};
+const CAT = {"Malware":"--c-malware","Phishing/BEC":"--c-phish","Spam":"--c-spam","Policy":"--c-policy","Other":"--c-other","Clean":"--c-clean"};
 const CATS = Object.keys(CAT);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 if (typeof Chart !== "undefined") { Chart.defaults.font.family = '"IBM Plex Sans", "Segoe UI", sans-serif'; Chart.defaults.color = "#5E6874"; Chart.defaults.borderColor = "#EEECE6"; Chart.defaults.plugins.legend.labels.boxWidth = 12; }
@@ -447,7 +724,7 @@ async function loadDomFilter() {
   let d = {inbound: [], outbound: []};
   try { d = await (await fetch(`/api/domains?t=${encodeURIComponent(TEN())}`, { headers: { "X-ESC-Lang": LANG } })).json(); } catch {}
   const all = [...new Set([...(d.inbound || []), ...(d.outbound || [])].map(x => x.k))].sort();
-  sel.innerHTML = `<option value="">${t("Sve domene")}</option>` + all.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  sel.innerHTML = `<option value="">${t("All domains")}</option>` + all.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
   if (all.includes(cur)) sel.value = cur;
   sel.dataset.n = all.length;
   sel.classList.toggle("hidden", all.length < 2 || view === "report" || view === "tenants");
@@ -468,15 +745,15 @@ const th = a => "<tr>" + a.map(x => `<th>${esc(t(x))}</th>`).join("") + "</tr>";
 function bars(el, rows, onClick) {
   const max = Math.max(1, ...rows.map(r => r.n));
   el.innerHTML = rows.length ? rows.map((r, i) => `<div class="bar" data-i="${i}" style="${onClick ? "cursor:pointer" : ""}">
-    <span class="k" title="${esc(r.k)}">${esc(r.k || t("(nepoznato)"))}${r.c ? ` <span class="muted">${esc(r.c)}</span>` : ""}</span>
+    <span class="k" title="${esc(r.k)}">${esc(r.k || t("(unknown)"))}${r.c ? ` <span class="muted">${esc(r.c)}</span>` : ""}</span>
     <span class="t"><span class="f" style="width:${r.n / max * 100}%"></span></span><span class="n">${nf(r.n)}</span></div>`).join("")
-    : `<p class="muted">${t("Nema podataka za odabrano razdoblje.")}</p>`;
+    : `<p class="muted">${t("No data for the selected period.")}</p>`;
   if (onClick) el.querySelectorAll(".bar").forEach(b => b.onclick = () => onClick(rows[b.dataset.i]));
 }
 
 function msgTable(el, rows) {
-  el.innerHTML = th(["Vrijeme", "Smjer", "Pošiljatelj", "Primatelj", "Predmet", "Kategorija", "Akcija"]) +
-    rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${r.is_outbound ? t("izl.") : t("dol.")}</td>
+  el.innerHTML = th(["Time", "Direction", "Sender", "Recipient", "Subject", "Category", "Action"]) +
+    rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${r.is_outbound ? t("out") : t("in")}</td>
       ${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}<td>${tag(r.category)}</td>${tdx(r.action || "")}</tr>`).join("");
   el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
@@ -494,19 +771,19 @@ async function loadOverview() {
     api("quarantine", {kind: "admin", summary: 1}), api("quarantine", {kind: "spam", summary: 1})]);
   renderQWidget(qa, qs);
   const banner = $("#banner");
-  if (!s.total) { banner.classList.remove("hidden"); banner.innerHTML = t("Nema podataka. Pokrenite <b>python demo_data.py</b> za demo ili <b>python esc_collector.py</b> za stvarne podatke."); }
-  else if (s.last_run === null) { banner.classList.remove("hidden"); banner.textContent = t("Prikazani su demo podaci (kolektor još nije pokrenut)."); }
+  if (!s.total) { banner.classList.remove("hidden"); banner.innerHTML = t("No data. Run <b>python demo_data.py</b> for a demo or <b>python esc_collector.py</b> for real data."); }
+  else if (s.last_run === null) { banner.classList.remove("hidden"); banner.textContent = t("Showing demo data (the collector has not run yet)."); }
   else banner.classList.add("hidden");
   const c = s.categories, threats = (c["Malware"]||0) + (c["Phishing/BEC"]||0);
   const k = [
-    ["Ukupno poruka", s.total, "--accent", {}],
-    ["Prijetnje (malware + phishing)", threats, "--c-malware", "threats"],
+    ["Total messages", s.total, "--accent", {}],
+    ["Threats (malware + phishing)", threats, "--c-malware", "threats"],
     ["Malware", c["Malware"], "--c-malware", {category: "Malware"}],
     ["Phishing/BEC", c["Phishing/BEC"], "--c-phish", {category: "Phishing/BEC"}],
     ["Spam", c["Spam"], "--c-spam", {category: "Spam"}],
     ["Policy", c["Policy"], "--c-policy", {category: "Policy"}],
-    ["Click-time klikovi", s.clicks, "--c-phish", "clicks"],
-    ["Pogođeni primatelji", s.affected_recipients, "--c-other", "top"],
+    ["Click-time clicks", s.clicks, "--c-phish", "clicks"],
+    ["Affected recipients", s.affected_recipients, "--c-other", "top"],
   ];
   $("#kpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
   $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f === "string") { show(f); loaders[f](); } else gotoSearch(f); });
@@ -519,14 +796,14 @@ async function loadOverview() {
   charts.ts = new Chart($("#ts"), { type: "bar", data: { labels: days.map(dday), datasets: ds },
     options: { maintainAspectRatio: false, animation: false, plugins: { legend: { position: "bottom" } },
       scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } } } });
-  const pieCats = CATS.filter(x => c[x] && x !== "Čisto").sort((a, b) => c[b] - c[a]);
+  const pieCats = CATS.filter(x => c[x] && x !== "Clean").sort((a, b) => c[b] - c[a]);
   charts.pie?.destroy();
   const pieTot = CATS.reduce((a, x) => a + (c[x] || 0), 0) || 1;
   charts.pie = new Chart($("#pie"), { type: "bar", data: { labels: pieCats.map(x => `${t(x)} · ${Math.round(c[x] * 100 / pieTot)} %`), datasets: [{ data: pieCats.map(x => c[x]), backgroundColor: pieCats.map(color), borderRadius: 4, barThickness: 18 }] },
     options: { indexAxis: "y", maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: "#EEECE6" } }, y: { grid: { display: false } } },
       onClick: (e, el) => el.length && gotoSearch({category: pieCats[el[0].index]}) } });
   }
-  $("#recentInc").innerHTML = th(["Vrijeme", "Kategorija", "Pošiljatelj", "Primatelj", "Predmet", "Presuda"]) +
+  $("#recentInc").innerHTML = th(["Time", "Category", "Sender", "Recipient", "Subject", "Verdict"]) +
     inc.rows.slice(0, 15).map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.verdict)}</tr>`).join("");
   $("#recentInc").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
@@ -535,9 +812,9 @@ function renderQWidget(qa, qs) {
   const n = k => (qa.categories.find(c => c.k === k) || {}).n || 0;
   const rows = ["Malware", "Phishing/BEC", "Policy"].map(k => ({k: t(k), n: n(k), cat: k}));
   const other = qa.total - rows.reduce((a, r) => a + r.n, 0);
-  if (other > 0) rows.push({k: t("Ostalo"), n: other, cat: "Ostalo"});
-  $("#ovQ").innerHTML = `<div class="big">${nf(qa.total)}</div><div class="sub">${esc(t("poruka u admin karanteni"))}</div><div id="ovQb"></div>
-    <div class="foot"><span>${esc(t("Spam karantena"))}: <b>${nf(qs.total)}</b></span><button class="linkbtn" id="ovQgo">${esc(t("Otvori karantenu"))} →</button></div>`;
+  if (other > 0) rows.push({k: t("Other"), n: other, cat: "Other"});
+  $("#ovQ").innerHTML = `<div class="big">${nf(qa.total)}</div><div class="sub">${esc(t("messages in admin quarantine"))}</div><div id="ovQb"></div>
+    <div class="foot"><span>${esc(t("Spam quarantine"))}: <b>${nf(qs.total)}</b></span><button class="linkbtn" id="ovQgo">${esc(t("Open quarantine"))} →</button></div>`;
   bars($("#ovQb"), rows);
   $("#ovQb").querySelectorAll(".f").forEach((f, i) => f.style.background = color(rows[i].cat));
   $("#ovQgo").onclick = () => { $("#qKind").value = "admin"; show("quarantine"); loadQuarantine(); };
@@ -547,8 +824,8 @@ async function loadThreats() {
   const d = await api("incidents", { category: $("#tCat").value, severity: $("#tSev").value });
   bars($("#tSvc"), d.by_service);
   bars($("#tMal"), d.malware, r => gotoSearch({q: r.k}));
-  $("#tCount").textContent = `(${nf(d.rows.length)}${d.rows.length === 500 ? t("+, prikazano 500") : ""})`;
-  $("#tTable").innerHTML = th(["Vrijeme", "Kategorija", "Težina", "Presuda", "Akcija", "Pošiljatelj", "Primatelj", "Predmet"]) +
+  $("#tCount").textContent = `(${nf(d.rows.length)}${d.rows.length === 500 ? t("+, showing 500") : ""})`;
+  $("#tTable").innerHTML = th(["Time", "Category", "Severity", "Verdict", "Action", "Sender", "Recipient", "Subject"]) +
     d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td><td>${esc(r.severity)}</td>
       ${tdx((r.verdict || "") + (r.malware_name ? " · " + r.malware_name : "") + (r.security_service ? " (" + r.security_service + ")" : ""))}${tdx(r.action)}${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}</tr>`).join("");
   $("#tTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
@@ -557,22 +834,22 @@ async function loadThreats() {
 async function loadSearch() {
   const f = Object.fromEntries(new FormData($("#sForm")));
   const d = await api("messages", f);
-  $("#sCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", prikazano {n}", {n: nf(d.rows.length)}) : ""})`;
+  $("#sCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", showing {n}", {n: nf(d.rows.length)}) : ""})`;
   msgTable($("#sTable"), d.rows);
 }
 
 async function loadQuarantine() {
   const d = await api("quarantine", { kind: $("#qKind").value, q: $("#qText").value });
   const n = k => (d.categories.find(c => c.k === k) || {}).n || 0;
-  const k = [["Ukupno u karanteni", d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
+  const k = [["Total quarantined", d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
              ["Policy", n("Policy"), "--c-policy"], ["Spam", n("Spam"), "--c-spam"]];
   $("#qKpis").innerHTML = k.map(([l, v, col]) => `<div class="card kpi" style="border-top-color:${css(col)};cursor:default"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
   bars($("#qRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
-  $("#qCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", prikazano {n}", {n: nf(d.rows.length)}) : ""})`;
-  $("#qTable").innerHTML = th(["Vrijeme", "Kategorija", "Pošiljatelj", "Primatelj", "Predmet", "Razlog", "PEN ID"]) +
+  $("#qCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", showing {n}", {n: nf(d.rows.length)}) : ""})`;
+  $("#qTable").innerHTML = th(["Time", "Category", "Sender", "Recipient", "Subject", "Reason", "PEN ID"]) +
     (d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}
       ${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.reason || r.action || "", 1)}<td class="mono nw">${esc(r.pen_id || "")}</td></tr>`).join("") ||
-     `<tr><td colspan="7" class="muted">${t("Nema poruka u karanteni za odabrano razdoblje.")}</td></tr>`);
+     `<tr><td colspan="7" class="muted">${t("No quarantined messages in the selected period.")}</td></tr>`);
   $("#qTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
 
@@ -587,20 +864,20 @@ async function loadTop() {
 async function loadClicks() {
   const d = await api("clicks");
   bars($("#cUsers"), d.users, r => gotoSearch({recipient: r.k}));
-  $("#cTable").innerHTML = th(["Vrijeme klika", "Korisnik", "URL", "Rizik", "IP", "Predmet poruke"]) +
+  $("#cTable").innerHTML = th(["Click time", "User", "URL", "Risk", "IP", "Message subject"]) +
     d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}${tdx(r.recipient)}${tdx(r.url, 1)}
       <td class="${r.risk >= 7 ? "bad" : (r.risk >= 4 ? "warn" : "")}">${esc(r.risk)}</td><td class="nw">${esc(r.clicker_ip)}</td>${tdx(r.subject, 1)}</tr>`).join("") ||
-    `<tr><td class="muted">${t("Nema klikova.")}</td></tr>`;
+    `<tr><td class="muted">${t("No clicks.")}</td></tr>`;
   $("#cTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
 
 async function loadAuth() {
   const d = await api("auth");
   const T = d.totals, pct = n => { const v = (T.total ? n / T.total * 100 : 0).toFixed(1); return LANG === "hr" ? v.replace(".", ",") + " %" : v + "%"; };
-  $("#aKpis").innerHTML = [[t("Dolaznih poruka"), nf(T.total)], ["SPF fail/softfail", pct(T.spf_fail)], ["DKIM fail", pct(T.dkim_fail)], ["DMARC fail", pct(T.dmarc_fail)]]
+  $("#aKpis").innerHTML = [[t("Inbound messages"), nf(T.total)], ["SPF fail/softfail", pct(T.spf_fail)], ["DKIM fail", pct(T.dkim_fail)], ["DMARC fail", pct(T.dmarc_fail)]]
     .map(([l, v], i) => `<div class="card kpi" style="cursor:default;border-top-color:${css(i ? "--c-phish" : "--accent")}"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
-  $("#aOwn").textContent = d.own_domains.length ? t("(vlastite domene: {d})", {d: d.own_domains.join(", ")}) : "";
-  $("#aTable").innerHTML = th(["Domena", "Poruka", "SPF fail", "DKIM fail", "DMARC fail", "Prijetnje", "Slična domeni"]) +
+  $("#aOwn").textContent = d.own_domains.length ? t("(own domains: {d})", {d: d.own_domains.join(", ")}) : "";
+  $("#aTable").innerHTML = th(["Domain", "Messages", "SPF fail", "DKIM fail", "DMARC fail", "Threats", "Look-alike of"]) +
     d.rows.map(r => `<tr class="click" data-d="${esc(r.domain)}">${tdx(r.domain, 1)}<td>${nf(r.total)}</td><td>${nf(r.spf_fail)}</td><td>${nf(r.dkim_fail)}</td><td>${nf(r.dmarc_fail)}</td>
       <td>${nf(r.threats)}</td><td>${r.lookalike ? `<span class="bad">${esc(r.lookalike)}</span>` : ""}</td></tr>`).join("");
   $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoSearch({sender: "@" + tr.dataset.d}));
@@ -609,11 +886,11 @@ async function loadAuth() {
 async function loadStatus() {
   const d = await api("status");
   $("#stCounts").innerHTML = `<dl style="display:grid;grid-template-columns:160px 1fr;gap:4px 12px">` +
-    [[t("Poruke"), d.counts.message], [t("Incidenti"), d.counts.incident], [t("Klikovi"), d.counts.click_event], [t("Isolation događaji"), d.counts.isolation_event], [t("Sirovi zapisi"), d.counts.raw_event]]
-      .map(([k, v]) => `<dt class="muted">${k}</dt><dd>${nf(v)}</dd>`).join("") + `<dt class="muted">${t("Datoteka")}</dt><dd class="mono">${esc(d.db_path)}</dd></dl>`;
-  $("#stRuns").innerHTML = th(["Vrijeme", "Feed", "HTTP", "Zapisa", "Napomena"]) +
+    [[t("Messages"), d.counts.message], [t("Incidents"), d.counts.incident], [t("Clicks"), d.counts.click_event], [t("Isolation events"), d.counts.isolation_event], [t("Raw records"), d.counts.raw_event]]
+      .map(([k, v]) => `<dt class="muted">${k}</dt><dd>${nf(v)}</dd>`).join("") + `<dt class="muted">${t("File")}</dt><dd class="mono">${esc(d.db_path)}</dd></dl>`;
+  $("#stRuns").innerHTML = th(["Time", "Feed", "HTTP", "Records", "Note"]) +
     (d.runs.map(r => `<tr><td>${dt(r.started_at)}</td><td>${esc(r.feed)}</td><td class="${r.status >= 400 ? "bad" : ""}">${esc(r.status)}</td><td>${nf(r.records)}</td><td>${esc(r.note)}</td></tr>`).join("") ||
-     `<tr><td colspan="5" class="muted">${t("Kolektor još nije pokrenut.")}</td></tr>`);
+     `<tr><td colspan="5" class="muted">${t("The collector has not run yet.")}</td></tr>`);
 }
 
 async function openMsg(ref) {
@@ -621,31 +898,31 @@ async function openMsg(ref) {
   const dr = $("#drawer");
   if (d.error) { dr.innerHTML = `<p>${esc(d.error)}</p>`; dr.classList.add("open"); return; }
   const m = d.message;
-  dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:17px">${esc(m.subject || t("(bez predmeta)"))}</h2>
-      <button class="btn" id="close">${t("Zatvori")}</button></div>
-    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("akcija")}: ${esc(m.action)}</span>` : ""}</p>
+  dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:17px">${esc(m.subject || t("(no subject)"))}</h2>
+      <button class="btn" id="close">${t("Close")}</button></div>
+    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("action")}: ${esc(m.action)}</span>` : ""}</p>
     <dl>
-      <dt>${t("Vrijeme")}</dt><dd>${dt(m.ts)}</dd><dt>${t("Smjer")}</dt><dd>${m.is_outbound ? t("Odlazno") : t("Dolazno")}</dd>
+      <dt>${t("Time")}</dt><dd>${dt(m.ts)}</dd><dt>${t("Direction")}</dt><dd>${m.is_outbound ? t("Outbound") : t("Inbound")}</dd>
       <dt>Envelope from</dt><dd>${esc(m.env_from)}</dd><dt>Header from</dt><dd>${esc(m.header_from)}</dd>
-      <dt>Reply-To</dt><dd>${esc(m.reply_to || "")}</dd><dt>${t("Primatelji")}</dt><dd>${esc(rcpt(m.env_to))}</dd>
-      <dt>${t("IP / država")}</dt><dd>${esc(m.sender_ip)} ${esc(m.country || "")}</dd><dt>Mail server / HELO</dt><dd>${esc(m.sender_server || "")} / ${esc(m.helo || "")}</dd>
+      <dt>Reply-To</dt><dd>${esc(m.reply_to || "")}</dd><dt>${t("Recipients")}</dt><dd>${esc(rcpt(m.env_to))}</dd>
+      <dt>${t("IP / country")}</dt><dd>${esc(m.sender_ip)} ${esc(m.country || "")}</dd><dt>Mail server / HELO</dt><dd>${esc(m.sender_server || "")} / ${esc(m.helo || "")}</dd>
       <dt>SPF / DKIM / DMARC</dt><dd><span class="${authCls(m.spf)}">${esc(m.spf || "-")}</span> / <span class="${authCls(m.dkim)}">${esc(m.dkim || "-")}</span> / <span class="${authCls(m.dmarc)}">${esc(m.dmarc || "-")}</span> ${m.dmarc_policy ? `<span class="muted">(p=${esc(m.dmarc_policy)})</span>` : ""}</dd>
-      <dt>TLS</dt><dd>${m.tls_used ? `${esc(m.tls_protocol || "")} ${esc(m.tls_cipher || "")}` : '<span class="warn">${t("bez TLS-a")}</span>'}</dd>
-      <dt>${t("Veličina")}</dt><dd>${nf(Math.round((m.size || 0) / 1024))} KB</dd>
+      <dt>TLS</dt><dd>${m.tls_used ? `${esc(m.tls_protocol || "")} ${esc(m.tls_cipher || "")}` : '<span class="warn">${t("no TLS")}</span>'}</dd>
+      <dt>${t("Size")}</dt><dd>${nf(Math.round((m.size || 0) / 1024))} KB</dd>
       <dt>Message-ID</dt><dd class="mono">${esc(m.message_id)}</dd><dt>xMsgRef</dt><dd class="mono">${esc(m.x_msg_ref)}</dd>
     </dl>
-    <h3>${t("Incidenti")}</h3>${d.incidents.length ? `<table>${th(["Servis", "Metoda", "Presuda", "Akcija", "Težina"])}${d.incidents.map(i =>
-      `<tr><td>${esc(i.security_service)}</td><td>${esc(i.detection_method)}</td><td>${esc(i.verdict)}${i.malware_name ? `<br><b>${esc(i.malware_name)}</b>` : ""}</td><td>${esc(i.action)}</td><td>${esc(i.severity)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema incidenata.")}</p>`}
-    <h3>${t("Prilozi i linkovi")}</h3>${d.items.length ? `<table>${th(["Tip", "Naziv / URL", "SHA-256 / rizik"])}${d.items.map(i =>
-      `<tr><td>${esc(i.node_type)}</td><td class="mono">${esc(i.name_or_url)}</td><td class="mono">${esc(i.sha256 || (i.url_risk ? t("rizik") + " " + i.url_risk : ""))}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema.")}</p>`}
-    <h3>${t("Klikovi")}</h3>${d.clicks.length ? `<table>${th(["Vrijeme", "Korisnik", "URL", "Rizik"])}${d.clicks.map(c =>
-      `<tr><td>${dt(c.ts)}</td><td>${esc(c.recipient)}</td><td class="mono">${esc(c.url)}</td><td>${esc(c.risk)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema.")}</p>`}
-    <h3>${t("Sirovi zapis (JSON)")}</h3><pre>${esc(JSON.stringify(d.raw, null, 2))}</pre>`;
+    <h3>${t("Incidents")}</h3>${d.incidents.length ? `<table>${th(["Service", "Method", "Verdict", "Action", "Severity"])}${d.incidents.map(i =>
+      `<tr><td>${esc(i.security_service)}</td><td>${esc(i.detection_method)}</td><td>${esc(i.verdict)}${i.malware_name ? `<br><b>${esc(i.malware_name)}</b>` : ""}</td><td>${esc(i.action)}</td><td>${esc(i.severity)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("No incidents.")}</p>`}
+    <h3>${t("Attachments and links")}</h3>${d.items.length ? `<table>${th(["Type", "Name / URL", "SHA-256 / risk"])}${d.items.map(i =>
+      `<tr><td>${esc(i.node_type)}</td><td class="mono">${esc(i.name_or_url)}</td><td class="mono">${esc(i.sha256 || (i.url_risk ? t("risk") + " " + i.url_risk : ""))}</td></tr>`).join("")}</table>` : `<p class="muted">${t("None.")}</p>`}
+    <h3>${t("Clicks")}</h3>${d.clicks.length ? `<table>${th(["Time", "User", "URL", "Risk"])}${d.clicks.map(c =>
+      `<tr><td>${dt(c.ts)}</td><td>${esc(c.recipient)}</td><td class="mono">${esc(c.url)}</td><td>${esc(c.risk)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("None.")}</p>`}
+    <h3>${t("Raw record (JSON)")}</h3><pre>${esc(JSON.stringify(d.raw, null, 2))}</pre>`;
   dr.classList.add("open");
   $("#close").onclick = () => dr.classList.remove("open");
 }
 
-// ---------------- Izvještaj ----------------
+// ---------------- Reports ----------------
 const WD = { hr: ["ponedjeljak","utorak","srijeda","četvrtak","petak","subota","nedjelja"], en: ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"] };
 let WEEKDAYS = WD[LANG];
 const isoToHr = v => { if (!v) return ""; const [y,m,d] = v.split("-"); return `${d}.${m}.${y}`; };
@@ -655,7 +932,7 @@ function fillSelects() {
     const wv = f.weekday.value, mv = f.monthday.value;
     WEEKDAYS = WD[LANG]; f.weekday.innerHTML = ""; f.monthday.innerHTML = "";
     WEEKDAYS.forEach((d, i) => f.weekday.add(new Option(d, i)));
-    for (let i = 1; i <= 28; i++) f.monthday.add(new Option(t("{n}. u mjesecu", {n: i}), i));
+    for (let i = 1; i <= 28; i++) f.monthday.add(new Option(t("day {n} of the month", {n: i}), i));
     if (wv) f.weekday.value = wv; if (mv) f.monthday.value = mv;
     f.weekday.dataset.lang = LANG;
   }
@@ -665,7 +942,7 @@ function fillSelects() {
 }
 function chkList(el, rows, selected) {
   document.getElementById(el).innerHTML = rows.length ? rows.map(r => `<label title="${esc(r.k)}"><input type="checkbox" value="${esc(r.k)}" ${!selected || selected.includes(r.k) ? "checked" : ""}> ${esc(r.k)} <span class="muted">${nf(r.n)}</span></label>`).join("")
-    : `<span class="muted">${t("Nema podataka u logovima.")}</span>`;
+    : `<span class="muted">${t("No data in the logs.")}</span>`;
 }
 const checked = el => [...document.querySelectorAll(`#${el} input:checked`)].map(i => i.value);
 const allBoxes = el => document.querySelectorAll(`#${el} input`).length;
@@ -691,30 +968,30 @@ async function loadReport() {
   const [dm, jobs] = await Promise.all([api("domains"), (await fetch(`/api/jobs?t=${encodeURIComponent(TEN())}`, { headers: { "X-ESC-Lang": LANG } })).json()]);
   DOMAINS = dm;
   if (!$("#rForm").elements.id.value) { chkList("rIn", dm.inbound, null); chkList("rOut", dm.outbound, null); }
-  const per = j => j.period_kind === "prev_week" ? t("prošli tjedan") : j.period_kind === "prev_month" ? t("prošli mjesec") : t("zadnjih {n} dana", {n: j.period_days});
-  const when = j => j.freq === "daily" ? t("dnevno u {h} h", {h: pad(j.hour)}) : j.freq === "weekly" ? t("{d} u {h} h", {d: WEEKDAYS[j.weekday], h: pad(j.hour)}) : t("{n}. u mjesecu u {h} h", {n: j.monthday, h: pad(j.hour)});
+  const per = j => j.period_kind === "prev_week" ? t("previous week") : j.period_kind === "prev_month" ? t("previous month") : t("last {n} days", {n: j.period_days});
+  const when = j => j.freq === "daily" ? t("daily at {h}:00", {h: pad(j.hour)}) : j.freq === "weekly" ? t("{d} at {h}:00", {d: WEEKDAYS[j.weekday], h: pad(j.hour)}) : t("day {n} of the month at {h}:00", {n: j.monthday, h: pad(j.hour)});
   const langName = {en: "English", hr: "Hrvatski"};
   const fmtName = {html: "HTML", pdf: "PDF", both: "HTML + PDF"};
-  $("#rJobs").innerHTML = th(["Naziv", "Razdoblje / format", "Raspored", "Sljedeće", "Zadnje", ""]) +
-    (jobs.jobs.map(j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc((j.in_domains ? t("dol.") + ": " + j.in_domains.join(", ") : t("sve dolazne")) + " · " + (j.out_domains ? t("odl.") + ": " + j.out_domains.join(", ") : t("sve odlazne")))}</span>
-        ${j.recipients.length ? `<br><span class="muted">${t("za")}: ${esc(j.recipients.join(", "))}</span>` : ""}</td>
+  $("#rJobs").innerHTML = th(["Name", "Period / format", "Schedule", "Next", "Last", ""]) +
+    (jobs.jobs.map(j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc((j.in_domains ? t("in") + ": " + j.in_domains.join(", ") : t("all inbound")) + " · " + (j.out_domains ? t("out") + ": " + j.out_domains.join(", ") : t("all outbound")))}</span>
+        ${j.recipients.length ? `<br><span class="muted">${t("to")}: ${esc(j.recipients.join(", "))}</span>` : ""}</td>
       <td>${per(j)}<br><span class="muted">${fmtName[j.fmt]} · ${langName[j.lang] || "English"}</span></td><td>${when(j)}</td><td>${dt(j.next_run_at)}</td>
       <td>${dt(j.last_run_at)}<br><span class="muted">${esc(j.last_status || "")}</span>${j.last_files.map(f => `<br><a href="/reports/${f.split("/").map(encodeURIComponent).join("/")}" target="_blank">${esc(f.split("/").pop())}</a>`).join("")}</td>
-      <td style="white-space:nowrap"><button class="linkbtn" data-run="${j.id}">${t("Napravi sada")}</button><br>${j.recipients.length ? `<button class="linkbtn" data-send="${j.id}">${t("Pošalji sada")}</button><br>` : ""}<button class="linkbtn" data-edit="${j.id}">${t("Uredi")}</button><br><button class="linkbtn" data-del="${j.id}">${t("Obriši")}</button></td></tr>`).join("") ||
-     `<tr><td colspan="6" class="muted">${t("Još nema zakazanih izvještaja.")}</td></tr>`);
-  $("#rJobs").querySelectorAll("[data-run]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = t("radim…");
-    const r = await post("/api/jobs/run", {id: +b.dataset.run}); note("#rMsg", r.error || t("Gotovo: {s}", {s: r.status}), !r.error); loadReport(); });
+      <td style="white-space:nowrap"><button class="linkbtn" data-run="${j.id}">${t("Run now")}</button><br>${j.recipients.length ? `<button class="linkbtn" data-send="${j.id}">${t("Send now")}</button><br>` : ""}<button class="linkbtn" data-edit="${j.id}">${t("Edit")}</button><br><button class="linkbtn" data-del="${j.id}">${t("Delete")}</button></td></tr>`).join("") ||
+     `<tr><td colspan="6" class="muted">${t("No scheduled reports yet.")}</td></tr>`);
+  $("#rJobs").querySelectorAll("[data-run]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = t("working…");
+    const r = await post("/api/jobs/run", {id: +b.dataset.run}); note("#rMsg", r.error || t("Done: {s}", {s: r.status}), !r.error); loadReport(); });
   $("#rJobs").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
     const j = jobs.jobs.find(x => x.id === +b.dataset.send);
-    if (!jobs.mail.configured) return note("#rMsg", t("Slanje nije podešeno (Postavke > Slanje maila)."), false);
-    if (!confirm(t("Poslati izvještaj „{n}” s {s} na: {r}?", {n: j.name, s: jobs.mail.sender, r: j.recipients.join(", ")}))) return;
-    b.disabled = true; b.textContent = t("šaljem…");
-    const r = await post("/api/jobs/send", {id: j.id}); note("#rMsg", r.error || t("Gotovo: {s}", {s: r.status}), !r.error && !/nije uspjelo|failed/.test(r.status)); loadReport(); });
+    if (!jobs.mail.configured) return note("#rMsg", t("Sending is not configured (Settings > Outgoing mail)."), false);
+    if (!confirm(t("Send report “{n}” from {s} to: {r}?", {n: j.name, s: jobs.mail.sender, r: j.recipients.join(", ")}))) return;
+    b.disabled = true; b.textContent = t("sending…");
+    const r = await post("/api/jobs/send", {id: j.id}); note("#rMsg", r.error || t("Done: {s}", {s: r.status}), !r.error && !/nije uspjelo|failed/.test(r.status)); loadReport(); });
   const m = jobs.mail;
-  $("#rMailInfo").textContent = !m.configured ? t("Slanje e-mailom nije podešeno; zakazani izvještaji spremaju se u mapu reports.")
-    : m.enabled ? t("Zakazani izvještaji šalju se s {s} (HTML u tijelu, PDF u privitku).", {s: m.sender})
-    : t("Slanje s {s} je podešeno, ali automatsko slanje je isključeno (Postavke > Slanje maila). „Pošalji sada” radi ručno.", {s: m.sender});
-  $("#rJobs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm(t("Obrisati raspored?"))) return;
+  $("#rMailInfo").textContent = !m.configured ? t("E-mail sending is not configured; scheduled reports are saved to the reports folder.")
+    : m.enabled ? t("Scheduled reports are sent from {s} (HTML in the body, PDF attached).", {s: m.sender})
+    : t("Sending from {s} is configured, but automatic sending is disabled (Settings > Outgoing mail). “Send now” works manually.", {s: m.sender});
+  $("#rJobs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm(t("Delete this schedule?"))) return;
     await post("/api/jobs/delete", {id: +b.dataset.del}); loadReport(); });
   $("#rJobs").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editJob(jobs.jobs.find(j => j.id === +b.dataset.edit)));
 }
@@ -724,33 +1001,33 @@ function editJob(j) {
   f.fmt.value = j.fmt; f.freq.value = j.freq; f.weekday.value = j.weekday; f.monthday.value = j.monthday; f.hour.value = j.hour;
   f.recipients.value = j.recipients.join(", "); f.lang.value = j.lang || "en";
   chkList("rIn", DOMAINS.inbound, j.in_domains); chkList("rOut", DOMAINS.outbound, j.out_domains);
-  fillSelects(); $("#rSave").dataset.edit = "1"; $("#rSave").textContent = t("Spremi izmjene"); $("#rCancel").classList.remove("hidden");
-  note("#rMsg", t("Uređujete raspored „{n}”.", {n: j.name}), true);
+  fillSelects(); $("#rSave").dataset.edit = "1"; $("#rSave").textContent = t("Save changes"); $("#rCancel").classList.remove("hidden");
+  note("#rMsg", t("Editing schedule “{n}”.", {n: j.name}), true);
 }
 function resetReportForm() {
   $("#rForm").reset(); $("#rForm").elements.id.value = ""; $("#rForm").elements.hour.value = 7; $("#rForm").elements.lang.value = LANG;
-  $("#rSave").dataset.edit = ""; $("#rSave").textContent = t("Spremi i zakaži"); $("#rCancel").classList.add("hidden");
+  $("#rSave").dataset.edit = ""; $("#rSave").textContent = t("Save and schedule"); $("#rCancel").classList.add("hidden");
   chkList("rIn", DOMAINS.inbound, null); chkList("rOut", DOMAINS.outbound, null); fillSelects();
 }
 $("#rForm").elements.freq.onchange = fillSelects;
 document.querySelectorAll("[data-all]").forEach(b => b.onclick = () => document.querySelectorAll(`#${b.dataset.all} input`).forEach(i => i.checked = true));
 document.querySelectorAll("[data-none]").forEach(b => b.onclick = () => document.querySelectorAll(`#${b.dataset.none} input`).forEach(i => i.checked = false));
-$("#rPreview").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Upišite datum početka."), false);
+$("#rPreview").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Enter a start date."), false);
   $("#rPrevCard").classList.remove("hidden"); $("#rFrame").src = "/report?" + q; note("#rMsg", ""); $("#rPrevCard").scrollIntoView({behavior: "smooth"}); };
-$("#rPdf").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Upišite datum početka."), false); window.open("/report.pdf?" + q, "_blank"); };
+$("#rPdf").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Enter a start date."), false); window.open("/report.pdf?" + q, "_blank"); };
 $("#rSave").onclick = async () => {
   const d = reportForm();
-  if (d.period_kind === "range") return note("#rMsg", t("Za raspored odaberite zadnjih N dana, prošli tjedan ili prošli mjesec (fiksni datumi su samo za jednokratni izvještaj)."), false);
+  if (d.period_kind === "range") return note("#rMsg", t("For a schedule choose last N days, previous week or previous month (fixed dates are for one-off reports only)."), false);
   const r = await post("/api/jobs/save", d);
   if (r.error) return note("#rMsg", r.error, false);
-  note("#rMsg", t("Raspored „{n}” je spremljen. Sljedeće izvođenje: {d}.", {n: r.job.name, d: dt(r.job.next_run_at)}), true);
+  note("#rMsg", t("Schedule “{n}” saved. Next run: {d}.", {n: r.job.name, d: dt(r.job.next_run_at)}), true);
   resetReportForm(); loadReport();
 };
 $("#rCancel").onclick = () => { resetReportForm(); note("#rMsg", ""); };
 
-// ---------------- Klijenti ----------------
+// ---------------- Clients ----------------
 let TENANTS = [];
-const everyTxt = m => m === 0 ? t("ručno") : m == null ? "5 min" : m < 60 ? `${m} min` : `${m / 60} h`;
+const everyTxt = m => m === 0 ? t("manual") : m == null ? "5 min" : m < 60 ? `${m} min` : `${m / 60} h`;
 async function loadTenantsList(keep) {
   const d = await (await fetch("/api/tenants", { headers: { "X-ESC-Lang": LANG } })).json();
   TENANTS = d.tenants;
@@ -762,59 +1039,59 @@ async function loadTenantsList(keep) {
 }
 async function loadTenants() {
   const d = await loadTenantsList();
-  $("#kKey").textContent = d.crypto_ok ? t("Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).", {k: d.key_source})
-    : t("UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt");
-  $("#kTable").innerHTML = th(["Tenant", "ESC korisnik", "Lozinka", "Dohvaćanje", "Zadnje prikupljanje", ""]) +
-    (TENANTS.map(t => `<tr><td><b>${esc(t.name)}</b><br><span class="muted">${esc(t.id)} · ${esc((window.CLIENT_NAME || {})[t.client_id] || t.client_id || "")}${t.own_domains.length ? " · " + esc(t.own_domains.join(", ")) : ""}${t.active ? "" : " · " + tr("neaktivan")}</span></td>
-      <td>${esc(t.esc_user || "")}</td><td>${t.has_password ? `<span class="ok">${tr("spremljena")}</span>` : `<span class="warn">${tr("nema")}</span>`}</td>
-      <td>${everyTxt(t.collect_every)}</td><td>${t.running ? tr("u tijeku…") : dt(t.last_collect_at)}<br><span class="muted">${esc(t.last_collect_status || "")}</span></td>
-      <td><button class="linkbtn" data-k="${esc(t.id)}">${tr("Uredi")}</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("Nema klijenata.")}</td></tr>`);
+  $("#kKey").textContent = d.crypto_ok ? t("Encryption master key: {k} (back it up; without it, passwords must be entered again).", {k: d.key_source})
+    : t("WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt");
+  $("#kTable").innerHTML = th(["Tenant", "ESC user", "Password", "Collection", "Last collection", ""]) +
+    (TENANTS.map(t => `<tr><td><b>${esc(t.name)}</b><br><span class="muted">${esc(t.id)} · ${esc((window.CLIENT_NAME || {})[t.client_id] || t.client_id || "")}${t.own_domains.length ? " · " + esc(t.own_domains.join(", ")) : ""}${t.active ? "" : " · " + tr("inactive")}</span></td>
+      <td>${esc(t.esc_user || "")}</td><td>${t.has_password ? `<span class="ok">${tr("saved")}</span>` : `<span class="warn">${tr("none")}</span>`}</td>
+      <td>${everyTxt(t.collect_every)}</td><td>${t.running ? tr("running…") : dt(t.last_collect_at)}<br><span class="muted">${esc(t.last_collect_status || "")}</span></td>
+      <td><button class="linkbtn" data-k="${esc(t.id)}">${tr("Edit")}</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("No clients.")}</td></tr>`);
   $("#kTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => editTenant(TENANTS.find(t => t.id === b.dataset.k)));
   if (!$("#kForm").elements.id.value && TENANTS.length === 0) newTenant();
 }
 function newTenant() {
   const f = $("#kForm"); f.reset(); f.elements.id.readOnly = false; f.dataset.new = "1";
-  $("#kTitle").textContent = t("Novi ESC tenant"); f.elements.esc_password.placeholder = ""; f.elements.esc_password.dataset.oplaceholder = ""; f.elements.feeds.value = "all"; f.elements.collect_every.value = "5"; note("#kMsg", "");
+  $("#kTitle").textContent = t("New ESC tenant"); f.elements.esc_password.placeholder = ""; f.elements.esc_password.dataset.oplaceholder = ""; f.elements.feeds.value = "all"; f.elements.collect_every.value = "5"; note("#kMsg", "");
   if (window.fillClientSelect) fillClientSelect(f.elements.client_id, window.CUR_CLIENT);
   $("#kCollect").disabled = true; $("#kDelete").classList.add("hidden");
 }
 function editTenant(t) {
   const f = $("#kForm"), e = f.elements; f.reset(); f.dataset.new = "";
   e.id.value = t.id; e.id.readOnly = true; e.name.value = t.name; e.esc_user.value = t.esc_user || "";
-  e.esc_password.dataset.oplaceholder = t.has_password ? "•••••••• (prazno = bez promjene)" : "upišite lozinku"; e.esc_password.placeholder = tr(e.esc_password.dataset.oplaceholder);
+  e.esc_password.dataset.oplaceholder = t.has_password ? "•••••••• (empty = no change)" : "enter password"; e.esc_password.placeholder = tr(e.esc_password.dataset.oplaceholder);
   e.own_domains.value = t.own_domains.join(", "); e.feeds.value = t.feeds.join(", "); e.active.checked = !!t.active;
   e.collect_every.value = String(t.collect_every ?? 5);
   if (window.fillClientSelect) fillClientSelect(e.client_id, t.client_id);
-  $("#kTitle").textContent = tr("Uredi: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = false; $("#kDelete").classList.remove("hidden");
+  $("#kTitle").textContent = tr("Edit: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = false; $("#kDelete").classList.remove("hidden");
 }
 const tenantForm = () => { const e = $("#kForm").elements; return { id: e.id.value.trim().toLowerCase(), name: e.name.value, client_id: e.client_id.value, esc_user: e.esc_user.value,
   esc_password: e.esc_password.value, own_domains: e.own_domains.value, feeds: e.feeds.value, collect_every: +e.collect_every.value, active: e.active.checked ? 1 : 0, is_new: $("#kForm").dataset.new === "1" }; };
 $("#kNew").onclick = newTenant;
 $("#kDelete").onclick = async () => {
   const id = $("#kForm").elements.id.value;
-  const typed = prompt(t("Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.", {id}) + "\n\n" + t("Za potvrdu upišite oznaku klijenta:"));
+  const typed = prompt(t("Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.", {id}) + "\n\n" + t("To confirm, type the client ID:"));
   if (typed === null) return;
   const r = await post("/api/tenants/delete", { id, confirm: typed.trim() });
   if (r.error) return note("#kMsg", r.error, false);
-  newTenant(); await loadTenants(); await loadDomFilter(); note("#kMsg", t("Klijent „{id}” je obrisan.", {id}), true);
+  newTenant(); await loadTenants(); await loadDomFilter(); note("#kMsg", t("Client “{id}” has been deleted.", {id}), true);
 };
 $("#kSave").onclick = async () => {
   const r = await post("/api/tenants/save", tenantForm());
   if (r.error) return note("#kMsg", r.error, false);
   $("#kForm").elements.esc_password.value = "";
-  await loadTenants(); editTenant(r.tenant); note("#kMsg", t("Spremljeno."), true);
+  await loadTenants(); editTenant(r.tenant); note("#kMsg", t("Saved."), true);
 };
-$("#kTest").onclick = async () => { note("#kMsg", t("Provjeravam vezu…"), true);
+$("#kTest").onclick = async () => { note("#kMsg", t("Checking connection…"), true);
   const r = await post("/api/tenants/test", tenantForm());
-  note("#kMsg", `HTTP ${r.status}: ${r.message}` + (r.ok && $("#kForm").elements.esc_password.value ? " " + t("Kliknite Spremi da se lozinka spremi.") : ""), r.ok); };
+  note("#kMsg", `HTTP ${r.status}: ${r.message}` + (r.ok && $("#kForm").elements.esc_password.value ? " " + t("Click Save to store the password.") : ""), r.ok); };
 $("#kCollect").onclick = async () => {
   const r = await post("/api/tenants/collect", { id: $("#kForm").elements.id.value, reset_hours: $("#kReset").value || null });
-  note("#kMsg", r.error || r.message + " " + t("Status se osvježava u tablici."), !r.error);
+  note("#kMsg", r.error || r.message + " " + t("The status refreshes in the table."), !r.error);
   setTimeout(loadTenants, 4000); setTimeout(loadTenants, 15000);
 };
 $("#tenant").onchange = async () => { try { localStorage.setItem("esc-tenant", TEN()); } catch {}; $("#dom").value = ""; await loadDomFilter(); if (view === "report") resetReportForm(); loaders[view](); };
 
-// ---------------- Slanje maila (zajednička postavka) ----------------
+// ---------------- Outgoing mail (application-wide setting) ----------------
 let MAIL = null;
 async function loadMail() {
   MAIL = await (await fetch("/api/mail", { headers: { "X-ESC-Lang": LANG } })).json();
@@ -824,9 +1101,9 @@ function fillMail() {
   const e = $("#mForm").elements, m = MAIL;
   e.provider.value = m.provider; e.sender.value = m.sender; e.sender_name.value = m.sender_name; e.enabled.checked = m.enabled;
   e.smtp_host.value = m.smtp.host; e.smtp_port.value = m.smtp.port; e.smtp_security.value = m.smtp.security; e.smtp_user.value = m.smtp.username;
-  e.smtp_pass.value = ""; e.smtp_pass.placeholder = m.smtp.has_password ? tr("•••••••• (prazno = bez promjene)") : "";
+  e.smtp_pass.value = ""; e.smtp_pass.placeholder = m.smtp.has_password ? tr("•••••••• (empty = no change)") : "";
   e.smtp_verify.checked = m.smtp.tls_verify; e.tenant_id.value = m.m365.tenant_id; e.client_id.value = m.m365.client_id;
-  $("#mLegacy").innerHTML = m.legacy && m.provider !== "none" ? `<div class="msg ok" style="margin:0 0 12px">${esc(t("Trenutno se koriste postavke iz okoline (compose / config.json). Nakon spremanja vrijede postavke iz konzole."))}</div>` : "";
+  $("#mLegacy").innerHTML = m.legacy && m.provider !== "none" ? `<div class="msg ok" style="margin:0 0 12px">${esc(t("Settings from the environment (compose / config.json) are currently in use. Once you save, the console settings apply."))}</div>` : "";
   mailProv(); renderCert();
 }
 function mailProv() {
@@ -837,12 +1114,12 @@ function mailProv() {
 function renderCert() {
   const c = MAIL && MAIL.cert;
   $("#mCert").innerHTML = c ? `<table class="kv">
-      <tr><td class="muted">${t("Izvor")}</td><td>${c.source === "console" ? esc(t("generiran u konzoli (ključ šifriran u bazi)")) : esc(t("datoteka na poslužitelju: {p}", {p: c.path}))}</td></tr>
-      <tr><td class="muted">${t("Otisak (thumbprint)")}</td><td><code>${esc(c.thumbprint || c.error || "")}</code></td></tr>
-      <tr><td class="muted">${t("Vrijedi do")}</td><td class="${c.not_after && c.not_after * 1000 - Date.now() < 30 * 864e5 ? "warn" : ""}">${dt(c.not_after)}</td></tr></table>`
-    : `<p class="warn">${t("Certifikat još nije napravljen.")}</p>`;
+      <tr><td class="muted">${t("Source")}</td><td>${c.source === "console" ? esc(t("generated in the console (key encrypted in the database)")) : esc(t("file on the server: {p}", {p: c.path}))}</td></tr>
+      <tr><td class="muted">${t("Thumbprint")}</td><td><code>${esc(c.thumbprint || c.error || "")}</code></td></tr>
+      <tr><td class="muted">${t("Valid until")}</td><td class="${c.not_after && c.not_after * 1000 - Date.now() < 30 * 864e5 ? "warn" : ""}">${dt(c.not_after)}</td></tr></table>`
+    : `<p class="warn">${t("No certificate has been created yet.")}</p>`;
   $("#mCertDl").classList.toggle("hidden", !c);
-  $("#mCertGen").textContent = t(c ? "Generiraj novi certifikat" : "Generiraj certifikat");
+  $("#mCertGen").textContent = t(c ? "Generate new certificate" : "Generate certificate");
 }
 const mailForm = () => { const e = $("#mForm").elements; return { provider: e.provider.value, sender: e.sender.value, sender_name: e.sender_name.value, enabled: e.enabled.checked,
   smtp: { host: e.smtp_host.value, port: e.smtp_port.value, security: e.smtp_security.value, username: e.smtp_user.value, password: e.smtp_pass.value, tls_verify: e.smtp_verify.checked },
@@ -854,20 +1131,20 @@ async function saveMail() {
 }
 $("#mForm").elements.provider.onchange = mailProv;
 $("#mForm").elements.smtp_security.onchange = e => { const p = $("#mForm").elements.smtp_port; if (["25", "465", "587", ""].includes(p.value)) p.value = {ssl: 465, none: 25}[e.target.value] || 587; };
-$("#mSave").onclick = async () => { if (await saveMail()) note("#mMsg", t("Spremljeno."), true); };
-$("#mTest").onclick = async () => { if (!(await saveMail())) return; note("#mMsg", t("Provjeravam vezu…"), true);
+$("#mSave").onclick = async () => { if (await saveMail()) note("#mMsg", t("Saved."), true); };
+$("#mTest").onclick = async () => { if (!(await saveMail())) return; note("#mMsg", t("Checking connection…"), true);
   const r = await post("/api/mail/test", {}); note("#mMsg", r.error || r.message, !r.error && r.ok); };
-$("#mSend").onclick = async () => { const to = $("#mTo").value.trim(); if (!to) return note("#mMsg", t("Upišite adresu za probnu poruku."), false);
-  if (!(await saveMail())) return; note("#mMsg", t("šaljem…"), true);
+$("#mSend").onclick = async () => { const to = $("#mTo").value.trim(); if (!to) return note("#mMsg", t("Enter an address for the test message."), false);
+  if (!(await saveMail())) return; note("#mMsg", t("sending…"), true);
   const r = await post("/api/mail/test", { to }); note("#mMsg", r.error || r.message, !r.error && r.ok); };
 $("#mCertGen").onclick = async () => {
   const has = !!(MAIL && MAIL.cert);
-  if (has && !confirm(t("Novi certifikat zamjenjuje postojeći. Slanje preko M365 radi tek kad novi .cer uploadate u Entra app (Certificates & secrets). Nastaviti?"))) return;
-  $("#mCertGen").disabled = true; note("#mCertMsg", t("radim…"), true);
+  if (has && !confirm(t("The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?"))) return;
+  $("#mCertGen").disabled = true; note("#mCertMsg", t("working…"), true);
   const r = await post("/api/mail/cert", { replace: has });
   $("#mCertGen").disabled = false;
   if (r.error) return note("#mCertMsg", r.error, false);
-  MAIL.cert = r.cert; renderCert(); note("#mCertMsg", t("Certifikat je napravljen. Preuzmite .cer i uploadajte ga u Entra app registraciju."), true);
+  MAIL.cert = r.cert; renderCert(); note("#mCertMsg", t("Certificate created. Download the .cer and upload it to the Entra app registration."), true);
 };
 $("#mCertDl").onclick = () => { location.href = "/api/mail/cert.cer"; };
 
@@ -893,19 +1170,19 @@ $("#qKind").onchange = loadQuarantine; $("#qGo").onclick = loadQuarantine; $("#q
 $("#sForm").onsubmit = e => { e.preventDefault(); loadSearch(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#drawer").classList.remove("open"); closeMenus(); } });
 CATS.forEach(c => { $("#tCat").add(new Option(t(c), c)); $("#sForm").elements.category.add(new Option(t(c), c)); });
-function relabelCats() { ["#tCat", "#sForm select[name=category]"].forEach(s => [...$(s).options].forEach(o => { if (o.value) o.text = t(o.value); else o.text = t("Sve kategorije"); })); }
+function relabelCats() { ["#tCat", "#sForm select[name=category]"].forEach(s => [...$(s).options].forEach(o => { if (o.value) o.text = t(o.value); else o.text = t("All categories"); })); }
 $("#lang").onchange = () => {
   LANG = $("#lang").value === "hr" ? "hr" : "en"; try { localStorage.setItem("esc-lang", LANG); } catch {}
   applyLang(); relabelCats(); fillSelects();
-  $("#rSave").textContent = t($("#rSave").dataset.edit ? "Spremi izmjene" : "Spremi i zakaži");
+  $("#rSave").textContent = t($("#rSave").dataset.edit ? "Save changes" : "Save and schedule");
   if (!$("#rForm").elements.id.value) $("#rForm").elements.lang.value = LANG;
-  const e = $("#kForm").elements; if (e.id.readOnly) { const k = TENANTS.find(x => x.id === e.id.value); if (k) $("#kTitle").textContent = t("Uredi: {n}", {n: k.name}); } else $("#kTitle").textContent = t("Novi ESC tenant");
+  const e = $("#kForm").elements; if (e.id.readOnly) { const k = TENANTS.find(x => x.id === e.id.value); if (k) $("#kTitle").textContent = t("Edit: {n}", {n: k.name}); } else $("#kTitle").textContent = t("New ESC tenant");
   $("#drawer").classList.remove("open"); note("#rMsg", ""); note("#kMsg", ""); closeMenus();
   loadDomFilter(); loaders[view]();
 };
 applyLang(); fillSelects(); $("#rForm").elements.lang.value = LANG;
 let start = "overview"; try { start = localStorage.getItem("esc-view") || "overview"; } catch {}
-// platforms.js (učitava se nakon ove skripte) definira bootApp: klijenti, filtrirani tenanti, SES tenanti
+// platforms.js (loaded after this script) defines bootApp: clients, filtered tenants, SES tenants
 document.addEventListener("DOMContentLoaded", () => (window.bootApp ? bootApp() : loadTenantsList().then(loadDomFilter))
   .then(() => { show(loaders[start] ? start : "overview"); loaders[view](); }));
 </script>

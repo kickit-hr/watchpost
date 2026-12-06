@@ -1,13 +1,16 @@
-"""Prijevod poruka servera za sučelje (hr -> en).
+"""Server message translation for the UI.
 
-Poruke u kodu, logu i bazi ostaju na hrvatskom; server ih prevodi kad sučelje traži engleski
-(zaglavlje X-ESC-Lang: en ili ?lang=en). Nepoznat tekst ostaje kakav jest.
+Source language is English: code, log and database store English text. When the UI asks for Croatian
+(X-ESC-Lang: hr header or ?lang=hr), known messages are translated with HR_EXACT / HR_PATTERNS.
+Statuses stored by versions before 1b are Croatian; for English they are translated with LEGACY_*.
+Unknown text is returned unchanged.
 """
 import re
 
 LANGS = ("en", "hr")
 
-EXACT = {
+# ---------------- legacy: Croatian statuses stored by older versions -> English ----------------
+LEGACY_EXACT = {
     "Oznaka klijenta: 2-31 znak, mala slova, brojke i crtica (npr. acme).":
         "Client ID: 2-31 characters, lowercase letters, digits and hyphen (e.g. acme).",
     "Upišite naziv klijenta.": "Enter the client name.",
@@ -67,8 +70,8 @@ EXACT = {
     "Neispravna učestalost dohvaćanja.": "Invalid collection frequency.",
 }
 
-# (regex, zamjena) – primjenjuju se redom na dijelove statusa
-PATTERNS = [
+
+LEGACY_PATTERNS = [
     (r"Neispravna domena: ", "Invalid domain: "),
     (r"Neispravna e-mail adresa: ", "Invalid e-mail address: "),
     (r"Klijent s oznakom '([^']*)' već postoji\.", r"A client with ID '\1' already exists."),
@@ -123,27 +126,155 @@ PATTERNS = [
 ]
 
 
+LEGACY_PATTERNS.insert(0, (r"(\d+) detekcija, (\d+) uređaja", r"\1 detections, \2 devices"))
+LEGACY_PATTERNS.append((r"zapisa", "records"))
+
+# ---------------- English -> Croatian ----------------
+HR_EXACT = {
+    'Client ID: 2-31 characters, lowercase letters, digits and hyphen (e.g. acme).': 'Oznaka klijenta: 2-31 znak, mala slova, brojke i crtica (npr. acme).',
+    'Enter the client name.': 'Upišite naziv klijenta.',
+    'The report schedule is not valid.': 'Raspored izvještaja nije ispravan.',
+    'Invalid collection frequency.': 'Neispravna učestalost dohvaćanja.',
+    'Client does not exist.': 'Klijent ne postoji.',
+    'client does not exist': 'klijent ne postoji',
+    'The schedule is not valid.': 'Raspored nije ispravan.',
+    'Schedule does not exist.': 'Raspored ne postoji.',
+    'The schedule has no recipients.': 'Raspored nema primatelja.',
+    'Enter the user name and password.': 'Upišite korisnika i lozinku.',
+    'To delete, type the client ID.': 'Za brisanje upišite oznaku klijenta.',
+    'Collection is in progress, try again in a minute.': 'Prikupljanje je u tijeku, pokušajte za minutu.',
+    'Collection is already running.': 'Prikupljanje već traje.',
+    'Collection started.': 'Prikupljanje je pokrenuto.',
+    'Unknown action.': 'Nepoznata akcija.',
+    'Invalid JSON.': 'Neispravan JSON.',
+    'Message not found': 'Poruka nije pronađena',
+    'No clients.': 'Nema klijenata.',
+    'Invalid date (DD.MM.YYYY).': 'Neispravan datum (DD.MM.GGGG).',
+    'PDF was not created: Microsoft Edge/Chromium not found.': 'PDF nije napravljen: Microsoft Edge/Chromium nije pronađen.',
+    'connection successful': 'veza uspješna',
+    'invalid user/password or no View Statistics permission': 'neispravan korisnik/lozinka ili nema View Statistics prava',
+    'no permission or licence': 'nema prava ili licence',
+    'error': 'greška',
+    'ESC user or password missing': 'nedostaje ESC korisnik ili lozinka',
+    'Unknown region (us / eu / in).': 'Nepoznata regija (us / eu / in).',
+    'Enter the OAuth Credentials.': 'Upišite OAuth Credentials.',
+    'Event not found': 'Događaj nije pronađen',
+    'Incident not found': 'Incident nije pronađen',
+    'Unknown encrypted value format.': 'Nepoznat format šifrirane vrijednosti.',
+    'The password cannot be decrypted (different master key?). Enter it again.': 'Lozinku nije moguće dešifrirati (drugi glavni ključ?). Upišite je ponovno.',
+    'Unknown sending method.': 'Nepoznat način slanja.',
+    'Enter a valid sender address.': 'Upišite ispravnu adresu pošiljatelja.',
+    'The port must be a number.': 'Port mora biti broj.',
+    'Invalid SMTP security or port.': 'Neispravna SMTP sigurnost ili port.',
+    'Invalid SMTP server.': 'Neispravan SMTP poslužitelj.',
+    'Enter the SMTP server.': 'Upišite SMTP poslužitelj.',
+    'The SMTP server is not set.': 'SMTP poslužitelj nije upisan.',
+    'Tenant ID and Client ID must be GUIDs (from the Entra app registration).': 'Tenant ID i Client ID moraju biti GUID (iz Entra app registracije).',
+    'A username is set but no password is stored.': 'Upisano je korisničko ime, ali nema spremljene lozinke.',
+    'Choose a sending method and save the settings.': 'Odaberite način slanja i spremite postavke.',
+    'Enter a valid address for the test message.': 'Upišite ispravnu adresu za probnu poruku.',
+    'Confirm the replacement to create a new certificate.': 'Za novi certifikat potvrdite zamjenu.',
+    "Python package 'cryptography' is missing. Run: python -m pip install -r requirements.txt": "Nedostaje Python paket 'cryptography'. Pokrenite: python -m pip install -r requirements.txt",
+    'Tenant ID: 2-31 characters, lowercase letters, digits and hyphen (e.g. acme).': 'Oznaka tenanta: 2-31 znak, mala slova, brojke i crtica (npr. acme).',
+    'The selected client does not exist.': 'Odabrani klijent ne postoji.',
+    'Enter the tenant name.': 'Upišite naziv tenanta.',
+    'To delete, type the tenant ID.': 'Za brisanje upišite oznaku tenanta.',
+    'SES tenant does not exist.': 'SES tenant ne postoji.',
+    'The client has Email Security tenants. Delete them or move them to another client first.': 'Klijent ima Email Security tenante. Najprije ih obrišite ili premjestite drugom klijentu.',
+    'The client has Symantec Endpoint tenants. Delete them or move them to another client first.': 'Klijent ima Symantec Endpoint tenante. Najprije ih obrišite ili premjestite drugom klijentu.',
+    'no permission or licence (ETDR?)': 'nema prava ili licence (ETDR?)',
+    'SES tenant does not exist': 'SES tenant ne postoji',
+    'SES credentials missing': 'nedostaje SES vjerodajnica',
+    'collection already running': 'prikupljanje već traje',
+    'No certificate.': 'Nema certifikata.',
+    'network error': 'mrežna greška',
+}
+
+# (regex, replacement) applied in order to parts of a status
+HR_PATTERNS = [
+    (r"Invalid domain: ", "Neispravna domena: "),
+    (r"Invalid e-mail address: ", "Neispravna e-mail adresa: "),
+    (r"A client with ID '([^']*)' already exists\.", r"Klijent s oznakom '\1' već postoji."),
+    (r"A tenant with ID '([^']*)' already exists\.", r"Tenant s oznakom '\1' već postoji."),
+    (r"Master key not found: ", "Glavni ključ nije pronađen: "),
+    (r"Master key in (.*) is not 32 bytes \(base64\)\.", r"Glavni ključ u \1 nije 32 bajta (base64)."),
+    (r"(\d+) messages, (\d+) files", r"\1 poruka, \2 datoteka"),
+    (r"(\d+) detections, (\d+) devices, (\d+) files", r"\1 detekcija, \2 uređaja, \3 datoteka"),
+    (r"PDF not created: ", "PDF nije napravljen: "),
+    (r"no Edge/Chromium", "nema Edge/Chromium"),
+    (r"unknown reason", "nepoznat razlog"),
+    (r"Chromium exit code ", "Chromium izlaz "),
+    (r"sending not configured \(Settings > Outgoing mail\)", "slanje nije podešeno (Postavke > Slanje maila)"),
+    (r"automatic sending disabled \(Settings > Outgoing mail\)", "automatsko slanje isključeno (Postavke > Slanje maila)"),
+    (r"sending failed: ", "slanje nije uspjelo: "),
+    (r"Sending failed", "Slanje nije uspjelo"),
+    (r"no send permission for this mailbox", "nema prava slanja za ovaj sandučić"),
+    (r"sender mailbox does not exist", "sandučić pošiljatelja ne postoji"),
+    (r"sent: ", "poslano: "),
+    (r"Token not obtained", "Token nije dobiven"),
+    (r"Attachment (.*) is larger than 3 MB\.", r"Privitak \1 je veći od 3 MB."),
+    (r"No certificate: generate one in Settings > Outgoing mail\.", "Nema certifikata: generirajte ga u Postavke > Slanje maila."),
+    (r"Tenant ID and Client ID are missing \(Settings > Outgoing mail\)\.", "Nedostaju Tenant ID i Client ID (Postavke > Slanje maila)."),
+    (r"Outgoing mail is not configured \(Settings > Outgoing mail\)\.", "Slanje maila nije podešeno (Postavke > Slanje maila)."),
+    (r"login\.microsoftonline\.com is unreachable: ", "login.microsoftonline.com nije dostupan: "),
+    (r"SMTP connection to (\S+) failed: ", r"SMTP veza prema \1 nije uspjela: "),
+    (r"SMTP connection to (\S+) works \(login succeeded\)\.", r"SMTP veza prema \1 radi (prijava uspjela)."),
+    (r"SMTP connection to (\S+) works\.", r"SMTP veza prema \1 radi."),
+    (r"SMTP login rejected ", "SMTP prijava odbijena "),
+    (r"SMTP sending failed: ", "SMTP slanje nije uspjelo: "),
+    (r"The server rejected the recipients: ", "Poslužitelj je odbio primatelje: "),
+    (r"Token obtained: the certificate and app registration are fine\. Nothing was sent\.", "Token je dobiven: certifikat i app registracija su u redu. Ništa nije poslano."),
+    (r"Test message sent to (\S+)\.", r"Probna poruka je poslana na \1."),
+    (r"No certificate: ", "Nema certifikata: "),
+    (r"(HTTP \d+), (\d+) records", r"\1, \2 zapisa"),
+    # Symantec Endpoint (SES)
+    (r"events: (\d+) new", r"događaji: \1 novih"),
+    (r"events: ", "događaji: "),
+    (r"incidents: no permission or SES Complete licence", "incidenti: nema prava ili SES Complete licence"),
+    (r"incidents: ", "incidenti: "),
+    (r"devices: ", "uređaji: "),
+    (r"connection successful: token OK, devices ", "veza uspješna: token OK, uređaja "),
+    (r"token rejected: wrong credentials or wrong region", "token odbijen: kriva vjerodajnica ili kriva regija"),
+    (r"token rejected: the application has no permissions", "token odbijen: aplikacija nema prava"),
+    (r"token rejected", "token odbijen"),
+    (r"token quota exhausted", "kvota za token je potrošena"),
+    (r"local limit (\d+)/h for (\w+) reached, continuing next hour", r"lokalni limit \1/h za \2 je dosegnut, nastavak u idućem satu"),
+    (r"API quota exhausted", "kvota API-ja je potrošena"),
+    (r"unauthorised \(token\)", "neovlašteno (token)"),
+    (r"no permission or licence", "nema prava ili licence"),
+    (r"bad request", "neispravan zahtjev"),
+    (r"SES credentials missing", "nedostaje SES vjerodajnica"),
+    (r"collection already running", "prikupljanje već traje"),
+    (r"network error", "mrežna greška"),
+    (r"^error: ", "greška: "),
+]
+
+
 def norm(lang):
     return lang if lang in LANGS else "en"
 
 
-def text(s, lang):
-    if norm(lang) == "hr" or not isinstance(s, str) or not s:
-        return s
-    if s in EXACT:
-        return EXACT[s]
-    for pat, rep in PATTERNS:
+def _sub(s, exact, patterns):
+    if s in exact:
+        return exact[s]
+    for pat, rep in patterns:
         s = re.sub(pat, rep, s)
     return s
+
+
+def text(s, lang):
+    if not isinstance(s, str) or not s:
+        return s
+    if norm(lang) == "hr":
+        return _sub(s, HR_EXACT, HR_PATTERNS)
+    return _sub(s, LEGACY_EXACT, LEGACY_PATTERNS)
 
 
 TEXT_KEYS = ("error", "message", "status", "last_status", "last_collect_status", "last_report_status")
 
 
 def apply(data, lang):
-    """Prevodi poznata tekstualna polja u JSON odgovoru (rekurzivno)."""
-    if norm(lang) == "hr":
-        return data
+    """Translates known text fields in a JSON response (recursively)."""
     if isinstance(data, dict):
         return {k: (text(v, lang) if k in TEXT_KEYS and isinstance(v, str) else apply(v, lang)) for k, v in data.items()}
     if isinstance(data, list):

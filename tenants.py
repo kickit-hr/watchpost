@@ -1,8 +1,8 @@
-"""Klijenti (tenanti): središnja kontrolna baza i podaci po klijentu.
+"""Clients and tenants: the central control database and per-tenant data.
 
-Kontrolna baza (control.sqlite) drži popis klijenata, šifrirane lozinke i raspored izvještaja.
-Podaci svakog klijenta su u zasebnoj SQLite bazi: <DATA_DIR>/tenants/<id>/esc.sqlite
-(fizička izolacija: upit za jednog klijenta ne može dohvatiti tuđe podatke).
+The control database (control.sqlite) holds clients, tenants, encrypted passwords and report schedules.
+Each tenant's data lives in its own SQLite database: <DATA_DIR>/tenants/<id>/esc.sqlite
+(physical isolation: a query for one tenant cannot read another tenant's data).
 """
 import json
 import os
@@ -20,20 +20,20 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tenant (
-    id TEXT PRIMARY KEY,               -- kratka oznaka, npr. acme
+    id TEXT PRIMARY KEY,               -- short ID, e.g. acme
     name TEXT NOT NULL,
     esc_user TEXT,
-    esc_password_enc TEXT,             -- AES-GCM, vidi secretbox.py
-    own_domains TEXT DEFAULT '[]',     -- JSON lista
+    esc_password_enc TEXT,             -- AES-GCM, see secretbox.py
+    own_domains TEXT DEFAULT '[]',     -- JSON list
     feeds TEXT DEFAULT '["all"]',
     report_recipients TEXT DEFAULT '[]',
     report_enabled INTEGER DEFAULT 0,
-    report_weekday INTEGER DEFAULT 0,  -- 0 = ponedjeljak
+    report_weekday INTEGER DEFAULT 0,  -- 0 = Monday
     report_hour INTEGER DEFAULT 7,
     report_days INTEGER DEFAULT 7,
     active INTEGER DEFAULT 1,
-    collect_every INTEGER DEFAULT 5,   -- minuta između dohvaćanja; 0 = samo ručno
-    data_dir TEXT,                     -- samo za klijenta preseljenog iz stare jednokorisničke verzije
+    collect_every INTEGER DEFAULT 5,   -- minutes between collections; 0 = manual only
+    data_dir TEXT,                     -- only for a tenant moved from the old single-tenant version
     last_collect_at INTEGER, last_collect_status TEXT,
     last_report_at INTEGER, last_report_status TEXT,
     created_at INTEGER, updated_at INTEGER
@@ -44,21 +44,21 @@ CREATE TABLE IF NOT EXISTS report_job (
     name TEXT,
     period_kind TEXT DEFAULT 'days',   -- days / prev_week / prev_month
     period_days INTEGER DEFAULT 7,
-    in_domains TEXT,                   -- JSON lista ili NULL (sve)
+    in_domains TEXT,                   -- JSON list or NULL (all)
     out_domains TEXT,
     fmt TEXT DEFAULT 'both',           -- html / pdf / both
     freq TEXT DEFAULT 'weekly',        -- daily / weekly / monthly
-    weekday INTEGER DEFAULT 0,         -- 0 = ponedjeljak
+    weekday INTEGER DEFAULT 0,         -- 0 = Monday
     monthday INTEGER DEFAULT 1,
     hour INTEGER DEFAULT 7,
     recipients TEXT DEFAULT '[]',
     enabled INTEGER DEFAULT 1,
-    lang TEXT DEFAULT 'en',            -- jezik izvještaja: en / hr
+    lang TEXT DEFAULT 'en',            -- report language: en / hr
     next_run_at INTEGER, last_run_at INTEGER, last_status TEXT, last_files TEXT,
     created_at INTEGER, updated_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS client (
-    id TEXT PRIMARY KEY,               -- klijent (tvrtka); ima jedan ili više ESC i SES tenanata
+    id TEXT PRIMARY KEY,               -- client (company); has one or more ESC and SES tenants
     name TEXT NOT NULL,
     description TEXT,
     created_at INTEGER, updated_at INTEGER
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 """
 
-COLLECT_CHOICES = (5, 30, 60, 180, 360, 720, 1440, 0)   # minuta; 0 = ručno
+COLLECT_CHOICES = (5, 30, 60, 180, 360, 720, 1440, 0)   # minutes; 0 = manual
 PUBLIC_FIELDS = ("id", "client_id", "name", "esc_user", "own_domains", "feeds", "collect_every", "report_recipients", "report_enabled",
                  "report_weekday", "report_hour", "report_days", "active", "last_collect_at",
                  "last_collect_status", "last_report_at", "last_report_status", "created_at", "updated_at")
@@ -85,7 +85,7 @@ def control():
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     cols = {r[1] for r in con.execute("PRAGMA table_info(tenant)")}
-    if "collect_every" not in cols:  # nadogradnja postojeće baze
+    if "collect_every" not in cols:  # upgrade of an existing database
         con.execute("ALTER TABLE tenant ADD COLUMN collect_every INTEGER DEFAULT 5")
         con.commit()
     if "lang" not in {r[1] for r in con.execute("PRAGMA table_info(report_job)")}:
@@ -95,7 +95,7 @@ def control():
         con.execute("ALTER TABLE tenant ADD COLUMN client_id TEXT")
         con.commit()
     jcols = {r[1] for r in con.execute("PRAGMA table_info(report_job)")}
-    if "kind" not in jcols:  # vrsta izvještaja: esc (po ESC tenantu) / ses (Symantec Endpoint, po klijentu)
+    if "kind" not in jcols:  # report kind: esc (per ESC tenant) / ses (Symantec Endpoint, per client)
         con.execute("ALTER TABLE report_job ADD COLUMN kind TEXT DEFAULT 'esc'")
         con.commit()
     if "client_id" not in jcols:
@@ -106,7 +106,7 @@ def control():
 
 
 def _migrate_clients(con):
-    """ESC tenant bez klijenta dobiva klijenta s istom oznakom i nazivom (prvo pokretanje verzije s klijentima)."""
+    """An ESC tenant without a client gets a client with the same ID and name (first run of the version with clients)."""
     rows = con.execute("SELECT id, name FROM tenant WHERE client_id IS NULL OR client_id=''").fetchall()
     if not rows:
         return
@@ -116,11 +116,11 @@ def _migrate_clients(con):
             con.execute("INSERT INTO client(id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)",
                         (r["id"], r["name"], "", now, now))
         con.execute("UPDATE tenant SET client_id=? WHERE id=?", (r["id"], r["id"]))
-        audit(con, r["id"], "migracija", "ESC tenant povezan s klijentom")
+        audit(con, r["id"], "migration", "ESC tenant linked to client")
     con.commit()
 
 
-# ---------------- klijenti ----------------
+# ---------------- clients ----------------
 
 def list_clients(con):
     return con.execute("SELECT * FROM client ORDER BY name").fetchall()
@@ -130,45 +130,45 @@ def get_client(con, cid):
     return con.execute("SELECT * FROM client WHERE id=?", (cid,)).fetchone()
 
 
-def save_client(con, data, actor="lokalno"):
+def save_client(con, data, actor="local"):
     cid = str(data.get("id") or "").strip().lower()
     if not ID_RE.match(cid):
-        return None, "Oznaka klijenta: 2-31 znak, mala slova, brojke i crtica (npr. acme)."
+        return None, "Client ID: 2-31 characters, lowercase letters, digits and hyphen (e.g. acme)."
     name = str(data.get("name") or "").strip()
     if not name:
-        return None, "Upišite naziv klijenta."
+        return None, "Enter the client name."
     desc = str(data.get("description") or "").strip()[:2000]
     now = int(time.time())
     existing = get_client(con, cid)
     if data.get("is_new") and existing:
-        return None, f"Klijent s oznakom '{cid}' već postoji."
+        return None, f"A client with ID '{cid}' already exists."
     if existing:
         con.execute("UPDATE client SET name=?, description=?, updated_at=? WHERE id=?", (name, desc, now, cid))
-        audit(con, cid, "izmjena klijenta", "", actor)
+        audit(con, cid, "client updated", "", actor)
     else:
         con.execute("INSERT INTO client(id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)",
                     (cid, name, desc, now, now))
-        audit(con, cid, "novi klijent", "", actor)
+        audit(con, cid, "client created", "", actor)
     con.commit()
     return get_client(con, cid), None
 
 
-def delete_client(con, cid, actor="lokalno"):
+def delete_client(con, cid, actor="local"):
     if con.execute("SELECT COUNT(*) FROM tenant WHERE client_id=?", (cid,)).fetchone()[0]:
-        return "Klijent ima Email Security tenante. Najprije ih obrišite ili premjestite drugom klijentu."
+        return "The client has Email Security tenants. Delete them or move them to another client first."
     try:
         if con.execute("SELECT COUNT(*) FROM ses_tenant WHERE client_id=?", (cid,)).fetchone()[0]:
-            return "Klijent ima Symantec Endpoint tenante. Najprije ih obrišite ili premjestite drugom klijentu."
+            return "The client has Symantec Endpoint tenants. Delete them or move them to another client first."
     except sqlite3.OperationalError:
         pass
     con.execute("DELETE FROM report_job WHERE kind='ses' AND client_id=?", (cid,))
     con.execute("DELETE FROM client WHERE id=?", (cid,))
-    audit(con, cid, "brisanje klijenta", "", actor)
+    audit(con, cid, "client deleted", "", actor)
     con.commit()
     return None
 
 
-def audit(con, tenant_id, action, detail="", actor="lokalno"):
+def audit(con, tenant_id, action, detail="", actor="local"):
     con.execute("INSERT INTO audit(ts, actor, tenant_id, action, detail) VALUES (?,?,?,?,?)",
                 (int(time.time()), actor, tenant_id, action, detail))
 
@@ -216,44 +216,44 @@ def _split(v):
     return [x.strip().lower() for x in items if x and x.strip()]
 
 
-def save(con, data, actor="lokalno"):
-    """Stvara ili ažurira klijenta. Vraća (tenant_row, None) ili (None, poruka_greške)."""
+def save(con, data, actor="local"):
+    """Creates or updates an ESC tenant. Returns (tenant_row, None) or (None, error_message)."""
     tid = str(data.get("id") or "").strip().lower()
     if not ID_RE.match(tid):
-        return None, "Oznaka tenanta: 2-31 znak, mala slova, brojke i crtica (npr. acme)."
+        return None, "Tenant ID: 2-31 characters, lowercase letters, digits and hyphen (e.g. acme)."
     name = str(data.get("name") or "").strip()
     if not name:
-        return None, "Upišite naziv tenanta."
+        return None, "Enter the tenant name."
     domains = _split(data.get("own_domains"))
     bad = [d for d in domains if not DOMAIN_RE.match(d)]
     if bad:
-        return None, f"Neispravna domena: {', '.join(bad)}"
+        return None, f"Invalid domain: {', '.join(bad)}"
     recips = _split(data.get("report_recipients"))
     bad = [r for r in recips if not EMAIL_RE.match(r)]
     if bad:
-        return None, f"Neispravna e-mail adresa: {', '.join(bad)}"
+        return None, f"Invalid e-mail address: {', '.join(bad)}"
     feeds = _split(data.get("feeds")) or ["all"]
     try:
         weekday = int(data.get("report_weekday", 0)) % 7
         hour = min(max(int(data.get("report_hour", 7)), 0), 23)
         days = min(max(int(data.get("report_days", 7)), 1), 90)
     except (TypeError, ValueError):
-        return None, "Raspored izvještaja nije ispravan."
+        return None, "The report schedule is not valid."
     try:
         collect_every = int(data.get("collect_every", 5))
     except (TypeError, ValueError):
         collect_every = 5
     if collect_every not in COLLECT_CHOICES:
-        return None, "Neispravna učestalost dohvaćanja."
+        return None, "Invalid collection frequency."
     esc_user = str(data.get("esc_user") or "").strip() or None
     now = int(time.time())
     existing = get(con, tid)
     if data.get("is_new") and existing:
-        return None, f"Tenant s oznakom '{tid}' već postoji."
+        return None, f"A tenant with ID '{tid}' already exists."
     client_id = str(data.get("client_id") or "").strip().lower() or (existing["client_id"] if existing else None)
     if client_id and not get_client(con, client_id):
-        return None, "Odabrani klijent ne postoji."
-    if not client_id:   # novi tenant bez klijenta: klijent istog naziva
+        return None, "The selected client does not exist."
+    if not client_id:   # new tenant without a client: a client with the same name
         client_id = tid if not get_client(con, tid) else None
         if client_id:
             con.execute("INSERT INTO client(id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)",
@@ -271,12 +271,12 @@ def save(con, data, actor="lokalno"):
     if existing:
         sets = ", ".join(f"{k}=?" for k in fields)
         con.execute(f"UPDATE tenant SET {sets} WHERE id=?", (*fields.values(), tid))
-        audit(con, tid, "izmjena", "nova lozinka" if pw else "", actor)
+        audit(con, tid, "tenant updated", "new password" if pw else "", actor)
     else:
         fields.update(id=tid, created_at=now)
         cols = ", ".join(fields)
         con.execute(f"INSERT INTO tenant({cols}) VALUES ({', '.join('?' * len(fields))})", tuple(fields.values()))
-        audit(con, tid, "novi klijent", "", actor)
+        audit(con, tid, "tenant created", "", actor)
     con.commit()
     return get(con, tid), None
 
@@ -287,18 +287,18 @@ def mark(con, tid, kind, status):
     con.commit()
 
 
-# ---------------- zakazani izvještaji ----------------
+# ---------------- scheduled reports ----------------
 
 JOB_FIELDS = ("id", "tenant_id", "name", "period_kind", "period_days", "in_domains", "out_domains", "fmt", "freq",
               "weekday", "monthday", "hour", "recipients", "enabled", "next_run_at", "last_run_at", "last_status",
               "last_files", "created_at", "updated_at", "lang", "kind", "client_id")
 JOB_KINDS = ("esc", "ses")
-WEEKDAYS = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
-WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WEEKDAYS_HR = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
 
 
 def next_run(job, after=None):
-    """Sljedeće lokalno vrijeme izvođenja (epoch) nakon 'after'."""
+    """Next local run time (epoch) after 'after'."""
     from datetime import datetime, timedelta
     now = datetime.fromtimestamp(after or time.time())
     cand = now.replace(minute=0, second=0, microsecond=0, hour=int(job["hour"]))
@@ -321,7 +321,7 @@ def job_public(j):
 
 
 def list_jobs(con, tenant_id=None, client_id=None):
-    """ESC rasporedi odabranog ESC tenanta + SES rasporedi odabranog klijenta (oba filtra prazna = svi)."""
+    """ESC schedules of the selected ESC tenant + SES schedules of the selected client (both filters empty = all)."""
     if tenant_id or client_id:
         return con.execute("""SELECT * FROM report_job WHERE (COALESCE(kind,'esc')='esc' AND tenant_id=?)
                               OR (kind='ses' AND client_id=?) ORDER BY id""", (tenant_id or "", client_id or "")).fetchall()
@@ -338,17 +338,17 @@ def _dom_list(v):
     return json.dumps([d for d in _split(v) if DOMAIN_RE.match(d)])
 
 
-def save_job(con, data, actor="lokalno"):
+def save_job(con, data, actor="local"):
     job_kind = data.get("kind") if data.get("kind") in JOB_KINDS else "esc"
     tid = str(data.get("tenant_id") or "")
     cid = str(data.get("client_id") or "")
     if job_kind == "ses":
         if not get_client(con, cid):
-            return None, "Klijent ne postoji."
-        tid = ""  # SES izvještaj je po klijentu (svi njegovi SES tenanti)
+            return None, "Client does not exist."
+        tid = ""  # the SES report is per client (all of its SES tenants)
         data = dict(data, in_domains=None, out_domains=None)
     elif not get(con, tid):
-        return None, "Klijent ne postoji."
+        return None, "Client does not exist."
     else:
         cid = get(con, tid)["client_id"]
     kind = data.get("period_kind") if data.get("period_kind") in ("days", "prev_week", "prev_month") else "days"
@@ -357,9 +357,9 @@ def save_job(con, data, actor="lokalno"):
     recips = _split(data.get("recipients"))
     bad = [r for r in recips if not EMAIL_RE.match(r)]
     if bad:
-        return None, f"Neispravna e-mail adresa: {', '.join(bad)}"
+        return None, f"Invalid e-mail address: {', '.join(bad)}"
     try:
-        fields = dict(tenant_id=tid, kind=job_kind, client_id=cid, name=str(data.get("name") or "").strip()[:100] or "Izvještaj",
+        fields = dict(tenant_id=tid, kind=job_kind, client_id=cid, name=str(data.get("name") or "").strip()[:100] or "Report",
                       period_kind=kind, period_days=min(max(int(data.get("period_days") or 7), 1), 90),
                       in_domains=_dom_list(data.get("in_domains")), out_domains=_dom_list(data.get("out_domains")),
                       fmt=fmt, freq=freq, weekday=int(data.get("weekday") or 0) % 7,
@@ -369,33 +369,33 @@ def save_job(con, data, actor="lokalno"):
                       lang=data.get("lang") if data.get("lang") in ("en", "hr") else "en",
                       updated_at=int(time.time()))
     except (TypeError, ValueError):
-        return None, "Raspored nije ispravan."
+        return None, "The schedule is not valid."
     fields["next_run_at"] = next_run(fields) if fields["enabled"] else None
     jid = data.get("id")
     if jid and get_job(con, int(jid)):
         sets = ", ".join(f"{k}=?" for k in fields)
         con.execute(f"UPDATE report_job SET {sets} WHERE id=?", (*fields.values(), int(jid)))
-        audit(con, tid or cid, "izmjena rasporeda", fields["name"], actor)
+        audit(con, tid or cid, "schedule updated", fields["name"], actor)
     else:
         fields["created_at"] = fields["updated_at"]
         cols = ", ".join(fields)
         jid = con.execute(f"INSERT INTO report_job({cols}) VALUES ({', '.join('?' * len(fields))})",
                           tuple(fields.values())).lastrowid
-        audit(con, tid or cid, "novi raspored", fields["name"], actor)
+        audit(con, tid or cid, "schedule created", fields["name"], actor)
     con.commit()
     return get_job(con, int(jid)), None
 
 
-def delete_job(con, jid, actor="lokalno"):
+def delete_job(con, jid, actor="local"):
     j = get_job(con, jid)
     if j:
         con.execute("DELETE FROM report_job WHERE id=?", (jid,))
-        audit(con, j["tenant_id"] or j["client_id"], "brisanje rasporeda", j["name"], actor)
+        audit(con, j["tenant_id"] or j["client_id"], "schedule deleted", j["name"], actor)
         con.commit()
 
 
 def collect_due(t, now=None):
-    """Je li klijentu vrijeme za automatsko dohvaćanje (prema collect_every)."""
+    """Whether the tenant is due for automatic collection (per collect_every)."""
     every = t["collect_every"] if t["collect_every"] is not None else 5
     if not every or not t["active"]:
         return False
@@ -403,16 +403,16 @@ def collect_due(t, now=None):
     return (now or time.time()) - last >= every * 60 - 30
 
 
-def delete(con, tid, report_dir=None, actor="lokalno"):
-    """Briše klijenta: zapis, šifriranu lozinku, rasporede, njegovu bazu, kursor feeda i izvještaje.
-    Audit zapis o brisanju ostaje."""
+def delete(con, tid, report_dir=None, actor="local"):
+    """Deletes an ESC tenant: record, encrypted password, schedules, its database, feed cursor and reports.
+    The audit entry about the deletion is kept."""
     t = get(con, tid)
     if t is None:
         return False
     d = tenant_dir(t)
-    shared = os.path.exists(os.path.join(d, "ses.sqlite"))  # SES tenant (iz migracije) dijeli mapu
+    shared = os.path.exists(os.path.join(d, "ses.sqlite"))  # an SES tenant (from migration) shares the folder
     if t["data_dir"] or shared:
-        # klijent iz stare verzije dijeli korijensku mapu: brišu se samo njegove datoteke
+        # a tenant from the old version shares the root folder: only its own files are deleted
         for name in ("esc.sqlite", "esc.sqlite-wal", "esc.sqlite-shm"):
             p = os.path.join(d, name)
             if os.path.exists(p):
@@ -427,6 +427,6 @@ def delete(con, tid, report_dir=None, actor="lokalno"):
             shutil.rmtree(rd, ignore_errors=True)
     con.execute("DELETE FROM report_job WHERE tenant_id=?", (tid,))
     con.execute("DELETE FROM tenant WHERE id=?", (tid,))
-    audit(con, tid, "brisanje klijenta", t["name"], actor)
+    audit(con, tid, "tenant deleted", t["name"], actor)
     con.commit()
     return True

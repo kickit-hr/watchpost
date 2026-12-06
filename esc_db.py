@@ -1,8 +1,8 @@
-"""SQLite baza i parser zapisa iz Symantec Email Security.cloud Data Feeds API-ja.
+"""SQLite database and record parser for the Symantec Email Security.cloud Data Feeds API.
 
-Nazivi polja prema dokumentiranom izlazu Data Feeds API-ja (emailInfo, incidents,
-clicktimeInfo, fireglass_log). Parser je namjerno tolerantan: nepoznata ili
-nedostajuća polja ne ruše uvoz, a sirovi JSON se uvijek sprema u raw_event.
+Field names follow the documented Data Feeds API output (emailInfo, incidents,
+clicktimeInfo, fireglass_log). The parser is deliberately tolerant: unknown or
+missing fields never break the import, and the raw JSON is always stored in raw_event.
 """
 import json
 import os
@@ -12,12 +12,12 @@ import time
 from wpenv import env
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Podaci (baza, kolačići, logovi) ne idu u mapu s kodom (osobni podaci; SQLite i sinkronizirane mape se ne slažu).
-# Docker: WATCHPOST_DATA_DIR=/data. Windows: %LOCALAPPDATA%\watchpost (ili stara %LOCALAPPDATA%\esc-analitika ako postoji).
+# Data (database, cookies, logs) never goes into the code folder (personal data; SQLite and synced folders do not mix).
+# Docker: WATCHPOST_DATA_DIR=/data. Windows: %LOCALAPPDATA%\watchpost (or the old %LOCALAPPDATA%\esc-analitika if it exists).
 
 
 def _local_dir():
-    """Windows: %LOCALAPPDATA%\\watchpost; postojeća instalacija pod starim imenom ostaje gdje jest."""
+    """Windows: %LOCALAPPDATA%\\watchpost; an existing installation under the old name stays where it is."""
     base = os.environ["LOCALAPPDATA"]
     old = os.path.join(base, "esc-analitika")
     return old if os.path.isdir(old) and not os.path.isdir(os.path.join(base, "watchpost")) else os.path.join(base, "watchpost")
@@ -28,8 +28,8 @@ DATA_DIR = env("DATA_DIR") or (
     else os.path.join(BASE_DIR, "data"))
 DB_PATH = env("DB_PATH", os.path.join(DATA_DIR, "esc.sqlite"))
 
-DETAIL_RETENTION_DAYS = 90      # poruke, incidenti, klikovi, sirovi zapisi
-AGG_RETENTION_DAYS = 400        # ~13 mjeseci dnevnih agregata
+DETAIL_RETENTION_DAYS = 90      # messages, incidents, clicks, raw records
+AGG_RETENTION_DAYS = 400        # ~13 months of daily aggregates
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS raw_event (
@@ -42,12 +42,12 @@ CREATE TABLE IF NOT EXISTS raw_event (
 CREATE TABLE IF NOT EXISTS message (
     x_msg_ref TEXT PRIMARY KEY,
     message_id TEXT,
-    ts INTEGER,                -- epoch sekunde (mailProcessingStartTime)
+    ts INTEGER,                -- epoch seconds (mailProcessingStartTime)
     is_outbound INTEGER,
     size INTEGER,
     subject TEXT,
     env_from TEXT,
-    env_to TEXT,               -- JSON lista
+    env_to TEXT,               -- JSON list
     header_from TEXT,
     reply_to TEXT,
     sender_ip TEXT,
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS message (
     helo TEXT,
     spf TEXT, dkim TEXT, dkim_domain TEXT, dmarc TEXT, dmarc_policy TEXT,
     tls_used INTEGER, tls_protocol TEXT, tls_cipher TEXT,
-    category TEXT,             -- Čisto / Malware / Phishing/BEC / Spam / Policy / Ostalo
+    category TEXT,             -- Clean / Malware / Phishing/BEC / Spam / Policy / Other
     action TEXT,
     raw_id INTEGER
 );
@@ -117,7 +117,27 @@ CREATE TABLE IF NOT EXISTS collector_run (
 );
 """
 
-CATEGORY_ORDER = ["Malware", "Phishing/BEC", "Spam", "Policy", "Ostalo", "Čisto"]
+CATEGORY_ORDER = ["Malware", "Phishing/BEC", "Spam", "Policy", "Other", "Clean"]
+
+# Category names stored by versions before 1b (Croatian). Migrated once on connect;
+# rollback: the same UPDATEs with the values swapped.
+_LEGACY_CATEGORY = {"Ostalo": "Other", "Čisto": "Clean"}
+
+
+def _migrate_categories(con):
+    if not con.execute("SELECT 1 FROM daily_agg WHERE category IN ('Ostalo','Čisto') LIMIT 1").fetchone() and \
+            not con.execute("SELECT 1 FROM message WHERE category IN ('Ostalo','Čisto') LIMIT 1").fetchone() and \
+            not con.execute("SELECT 1 FROM incident WHERE category='Ostalo' LIMIT 1").fetchone():
+        return
+    for old, new in _LEGACY_CATEGORY.items():
+        con.execute("UPDATE message SET category=? WHERE category=?", (new, old))
+        con.execute("UPDATE incident SET category=? WHERE category=?", (new, old))
+        # daily_agg has (day, category, is_outbound) as key: merge counts if both names exist for a day
+        con.execute("""INSERT INTO daily_agg(day, category, is_outbound, cnt)
+                       SELECT day, ?, is_outbound, cnt FROM daily_agg WHERE category=?
+                       ON CONFLICT(day, category, is_outbound) DO UPDATE SET cnt = cnt + excluded.cnt""", (new, old))
+        con.execute("DELETE FROM daily_agg WHERE category=?", (old,))
+    con.commit()
 
 
 def connect(path=DB_PATH):
@@ -126,11 +146,12 @@ def connect(path=DB_PATH):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    _migrate_categories(con)
     return con
 
 
 def to_epoch(v):
-    """Pretvara epoch (s ili ms) ili ISO niz u epoch sekunde."""
+    """Converts epoch (s or ms) or an ISO string to epoch seconds."""
     if v is None or v == "":
         return None
     if isinstance(v, (int, float)):
@@ -149,7 +170,7 @@ def to_epoch(v):
 
 
 def classify(security_service="", detection_method="", verdict="", malware_name=""):
-    """Mapira Broadcomove nizove u stabilne kategorije (Broadcom ih zna mijenjati, KB 175709)."""
+    """Maps Broadcom strings to stable categories (Broadcom changes them occasionally, KB 175709)."""
     s = " ".join(x or "" for x in (security_service, detection_method, verdict, malware_name)).lower()
     if any(k in s for k in ("phish", "bec", "impersonat", "spoof", "fraud", "lookalike")):
         return "Phishing/BEC"
@@ -159,10 +180,10 @@ def classify(security_service="", detection_method="", verdict="", malware_name=
         return "Spam"
     if any(k in s for k in ("policy", "dlp", "data protection", "content control", "image control", "encrypt")):
         return "Policy"
-    return "Ostalo"
+    return "Other"
 
 
-_SEVERITY = {"Malware": 5, "Phishing/BEC": 4, "Spam": 3, "Policy": 2, "Ostalo": 1, "Čisto": 0}
+_SEVERITY = {"Malware": 5, "Phishing/BEC": 4, "Spam": 3, "Policy": 2, "Other": 1, "Clean": 0}
 
 
 def _g(d, *keys, default=None):
@@ -190,7 +211,7 @@ def _as_list(v):
 
 
 def ingest_record(con, feed, rec, received_at=None):
-    """Uvozi jedan zapis feeda. Vraća broj normaliziranih redaka."""
+    """Imports one feed record. Returns the number of normalised rows."""
     received_at = received_at or int(time.time())
     em = rec.get("emailInfo") or {}
     ct = rec.get("clicktimeInfo") if isinstance(rec.get("clicktimeInfo"), dict) else {}
@@ -203,7 +224,7 @@ def ingest_record(con, feed, rec, received_at=None):
     n = 0
     ts = to_epoch(_g(em, "mailProcessingStartTime")) or to_epoch(_g(ct, "dateUrlAccess")) or received_at
 
-    # --- incidenti ---
+    # --- incidents ---
     incidents = _as_list(rec.get("incidents")) + _as_list(rec.get("incident"))
     worst_cat, worst_action = None, None
     for inc in incidents:
@@ -222,13 +243,13 @@ def ingest_record(con, feed, rec, received_at=None):
         if worst_cat is None or _SEVERITY[cat] > _SEVERITY[worst_cat]:
             worst_cat, worst_action = cat, inc.get("action")
 
-    # --- poruka ---
+    # --- message ---
     if em and xref:
         auth = em.get("authResults") or {}
         tls = em.get("tlsInfo") or {}
         if isinstance(tls, list):
             tls = tls[0] if tls else {}
-        category = worst_cat or "Čisto"
+        category = worst_cat or "Clean"
         prev = con.execute("SELECT category FROM message WHERE x_msg_ref=?", (xref,)).fetchone()
         if prev and _SEVERITY.get(prev["category"], 0) > _SEVERITY[category]:
             category = prev["category"]
@@ -250,7 +271,7 @@ def ingest_record(con, feed, rec, received_at=None):
         n += 1
         for i, it in enumerate(_as_list(em.get("filesAndLinks"))):
             if not isinstance(it, dict) or str(it.get("fileType") or "").startswith("Email/"):
-                continue  # pseudo-dijelovi poruke (SMTP Envelope, headeri)
+                continue  # pseudo-parts of the message (SMTP Envelope, headers)
             con.execute(
                 """INSERT OR IGNORE INTO message_item(x_msg_ref, idx, node_type, name_or_url, file_type,
                        file_size, md5, sha256, url_risk) VALUES (?,?,?,?,?,?,?,?,?)""",
@@ -283,7 +304,7 @@ def ingest_record(con, feed, rec, received_at=None):
 
 
 def iter_records(payload):
-    """Feed može vratiti listu zapisa, jedan objekt ili NDJSON; vraća zapise jedan po jedan."""
+    """A feed may return a list of records, a single object or NDJSON; yields records one by one."""
     if isinstance(payload, (bytes, bytearray)):
         payload = payload.decode("utf-8", errors="replace")
     if isinstance(payload, str):
@@ -302,7 +323,7 @@ def iter_records(payload):
         for r in payload:
             yield from iter_records(r)
     elif isinstance(payload, dict):
-        # neki omotači: {"data": [...]} ili {"records": [...]}
+        # some wrappers: {"data": [...]} or {"records": [...]}
         for k in ("data", "records", "items"):
             if isinstance(payload.get(k), list) and not any(x in payload for x in ("emailInfo", "incidents")):
                 yield from iter_records(payload[k])
