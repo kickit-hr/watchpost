@@ -329,7 +329,7 @@
           <label>Sending method</label><select name="provider">
             <option value="none">Disabled</option><option value="smtp">SMTP</option><option value="m365">Microsoft 365 (Graph, enterprise app)</option></select>
           <div class="mgrp" data-p="smtp m365">
-            <label>Sender address</label><input name="sender" type="email" placeholder="izvjestaji@primjer.hr">
+            <label>Sender address</label><input name="sender" type="email" placeholder="reports@example.com">
             <label>Sender name</label><input name="sender_name" placeholder="Security reports">
           </div>
           <div class="mgrp" data-p="smtp">
@@ -357,7 +357,7 @@
           </div>
           <div class="mgrp" data-p="smtp m365">
             <label>Test message</label>
-            <div class="row"><input id="mTo" type="email" placeholder="ime@primjer.hr" style="flex:1;min-width:180px"><button type="button" class="btn sec" id="mSend">Send test message</button></div>
+            <div class="row"><input id="mTo" type="email" placeholder="name@example.com" style="flex:1;min-width:180px"><button type="button" class="btn sec" id="mSend">Send test message</button></div>
           </div>
         </form>
         <div id="mMsg"></div>
@@ -373,7 +373,7 @@
         <h2 style="margin-top:18px">Setup in Entra</h2>
         <ol class="steps">
           <li>Entra ID &gt; App registrations &gt; New registration (this tenant only). Copy the Application (client) ID and Directory (tenant) ID.</li>
-          <li>Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates &amp; secrets &gt; Certificates &gt; Upload certificate. Otisak u Entri mora biti isti kao gore.</li>
+          <li>Generate the certificate here and download the .cer. In the app: Certificates &amp; secrets &gt; Certificates &gt; Upload certificate. The thumbprint in Entra must match the one above.</li>
           <li>Grant the send right in Exchange Online via RBAC for Applications, scoped to the sender mailbox (see the documentation, Microsoft 365 chapter). Mail.Send in Entra is not needed.</li>
           <li>Enter the Tenant ID, Client ID and sender address, then Save and test connection.</li>
         </ol>

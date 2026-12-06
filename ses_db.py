@@ -18,7 +18,7 @@ RETENTION_DAYS = 90
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ses_event (
     uuid TEXT PRIMARY KEY,
-    ts INTEGER,                 -- epoch sekunde (time)
+    ts INTEGER,                 -- epoch seconds (time)
     type_id INTEGER,
     type_name TEXT,
     category_id INTEGER,
@@ -39,12 +39,12 @@ CREATE INDEX IF NOT EXISTS ix_ses_event_user ON ses_event(user_name);
 CREATE INDEX IF NOT EXISTS ix_ses_event_sha ON ses_event(file_sha2);
 CREATE TABLE IF NOT EXISTS ses_incident (
     uid TEXT PRIMARY KEY,
-    ref INTEGER,                -- broj incidenta u konzoli (ref_incident_uid)
+    ref INTEGER,                -- incident number in the console (ref_incident_uid)
     created INTEGER, modified INTEGER,
     state_id INTEGER,           -- 1 New, 2 In progress, 3 On hold, 4 Resolved, 5 Closed
     severity_id INTEGER, priority_id INTEGER,
     type TEXT, summary TEXT, conclusion TEXT, resolution TEXT,
-    device_names TEXT,          -- JSON lista
+    device_names TEXT,          -- JSON list
     raw TEXT, received_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS ix_ses_inc_created ON ses_incident(created);

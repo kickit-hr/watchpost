@@ -661,7 +661,7 @@ function sesSettingsHtml() {
         <div class="muted" style="font-size:12px">${t("From the console: Integration › Client Applications › ⋯ › Client Secret. Stored encrypted.")}</div></div>
       <label>${t("Collection")}</label><select name="collect_every" style="justify-self:start">${EVERY.map(m => `<option value="${m}">${esc(everyLbl(m))}</option>`).join("")}</select>
       <label>${t("Lucene filter")}</label><input name="query" placeholder="${esc(t("empty = all events"))}">
-      <label>${t("Note")}</label><input name="customer_note" placeholder="${esc(t("npr. Customer ID / Environment ID"))}">
+      <label>${t("Note")}</label><input name="customer_note" placeholder="${esc(t("e.g. Customer ID / Environment ID"))}">
       <label>${t("Active")}</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled" checked> ${t("Collect SES data")}</label>
       <label></label><div class="row">
         <button type="button" class="btn sec" id="sesTest">${t("Test connection")}</button><button type="button" class="btn" id="sesSave">${t("Save")}</button>
@@ -763,8 +763,8 @@ function clientsHtml() {
       <div class="scroll"><table id="clTable"></table></div></div>
     <div class="card"><h2 id="clTitle"></h2>
       <form id="clForm" class="form" onsubmit="return false" autocomplete="off">
-        <label>${t("ID")}</label><div><input name="id" placeholder="${esc(t("npr. acme"))}" style="width:100%"><div class="muted" style="font-size:12px">${t("lowercase letters, digits, hyphen; cannot be changed")}</div></div>
-        <label>${t("Name")}</label><input name="name" placeholder="${esc(t("Naziv d.o.o."))}">
+        <label>${t("ID")}</label><div><input name="id" placeholder="${esc(t("e.g. acme"))}" style="width:100%"><div class="muted" style="font-size:12px">${t("lowercase letters, digits, hyphen; cannot be changed")}</div></div>
+        <label>${t("Name")}</label><input name="name" placeholder="${esc(t("Company Ltd"))}">
         <label>${t("Description")}</label><div><textarea name="description" rows="6" style="width:100%"></textarea><div class="muted" style="font-size:12px">${t("General description of the client: business, contact, contract, notes.")}</div></div>
         <label></label><div class="row"><button type="button" class="btn" id="clSave">${t("Save")}</button><button type="button" class="btn danger hidden" id="clDel">${t("Delete client")}</button></div>
       </form><div id="clMsg"></div>
