@@ -1,0 +1,18 @@
+Watchpost
+Copyright 2026 Kick IT d.o.o. (https://kickit.hr)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party components:
+
+- Chart.js 4.4.1 (static/chart.umd.min.js)
+  Copyright (c) 2014-2022 Chart.js Contributors. MIT License (static/chart.LICENSE.md).
+
+- IBM Plex Sans and IBM Plex Sans Condensed fonts (static/fonts/IBMPlex*.woff2)
+  Copyright 2017 IBM Corp. SIL Open Font License 1.1 (static/fonts/OFL-IBMPlex.txt).
+
+- JetBrains Mono font (static/fonts/JetBrainsMono*.woff2)
+  Copyright 2020 The JetBrains Mono Project Authors. SIL Open Font License 1.1 (static/fonts/OFL-JetBrainsMono.txt).
+
+Symantec, Broadcom, Carbon Black and other product names are trademarks of their
+respective owners. Watchpost is not affiliated with or endorsed by Broadcom Inc.

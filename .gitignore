@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+config.json
+data/
+reports/
+deploy/data/
+deploy/secrets/
+deploy/.env
+*.sqlite
+*.sqlite-*
+master.key
+*.key
+*.pem
