@@ -299,8 +299,8 @@ def render_html(d, client_name, logo_src=None, lang="en"):
     if d["allowed_rows"]:
         parts += [_h(tr("allowed_t")),
                   _table([tr("h_time"), tr("h_device"), tr("h_user"), tr("h_threat"), tr("h_file")],
-                         [(fmt_short_dt(r["ts"]), r["device_name"], report._short(r["user_name"], 28), r["threat_name"],
-                           report._short(r["file_name"] or r["file_path"], 36)) for r in d["allowed_rows"][:15]],
+                         [(fmt_short_dt(r["ts"]), r["device_name"], report._short(report.p_user(r["user_name"]), 28), r["threat_name"],
+                           report._short(r["file_name"] or report.p_path(r["file_path"]), 36)) for r in d["allowed_rows"][:15]],
                          align_left=5, small=True, nowrap=(0,)),
                   _p(tr("allowed_note"), 12, C["muted"], "6px 0 0")]
     parts.append(_section(tr("s3")))
@@ -316,10 +316,10 @@ def render_html(d, client_name, logo_src=None, lang="en"):
         _section(tr("s4")),
         _h(tr("top_devs")),
         _table([tr("h_device"), tr("h_user"), tr("h_det"), tr("h_maxsev"), tr("h_last")],
-               [(dn, report._short(d["dev_user"].get(dn, "-"), 30), fmt_n(n), SEV.get(d["dev_max"][dn], "-"), fmt_short_dt(d["dev_last"][dn]))
+               [(dn, report._short(report.p_user(d["dev_user"].get(dn, "-")), 30), fmt_n(n), SEV.get(d["dev_max"][dn], "-"), fmt_short_dt(d["dev_last"][dn]))
                 for dn, n in d["devs"].most_common(10)], align_left=2),
         _h(tr("top_users")),
-        _table([tr("h_user"), tr("h_det")], [(u, fmt_n(n)) for u, n in d["users"].most_common(10)]),
+        _table([tr("h_user"), tr("h_det")], [(report.p_user(u), fmt_n(n)) for u, n in d["users"].most_common(10)]),
     ]
     parts += [_section(tr("s5")),
               _p(tr("health_intro", total=fmt_n(len(d["devices"])), online=fmt_n(d["online"]), offline=fmt_n(d["offline"]),
@@ -364,17 +364,21 @@ def render_html(d, client_name, logo_src=None, lang="en"):
 </td></tr>
 <tr><td style="padding:0 24px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(parts)}</table></td></tr>
 <tr><td style="padding:16px 24px;border-top:1px solid {C["light"]};font:11.5px {FONT};color:{C["muted"]}">
-  {_e(tr("footer", when=fmt_dt(d["generated"])))}<br>{_e(branding.footer())}
+  {_e(tr("footer", when=fmt_dt(d["generated"])))}<br>{_e(report.tr("pseudo_note")) + "<br>" if report.pseudo_on() else ""}{_e(branding.footer())}
 </td></tr>
 </table></td></tr></table>
 </body></html>"""
 
 
-def generate(ctl, client, start, end, pdf=False, logo_src=None, ses_ids=None, html_file=True, lang="en"):
+def generate(ctl, client, start, end, pdf=False, logo_src=None, ses_ids=None, html_file=True, lang="en", pseudo=False):
     """client = row from the client table. Returns (data, html, html_path_or_None, pdf_path_or_None)."""
     lang = norm_lang(lang)
     d = build(ctl, client["id"], start, end, ses_ids)
-    body = render_html(d, client["name"], logo_src if logo_src is not None else report.logo_data_uri(report.load_cfg()), lang)
+    report.set_pseudo(pseudo)
+    try:
+        body = render_html(d, client["name"], logo_src if logo_src is not None else report.logo_data_uri(report.load_cfg()), lang)
+    finally:
+        report.set_pseudo(False)
     out_dir = os.path.join(report.REPORT_DIR, client["id"])
     os.makedirs(out_dir, exist_ok=True)
     name = f"{T[lang]['file']}_{client['id']}_{datetime.fromtimestamp(start):%Y%m%d}-{datetime.fromtimestamp(end - 1):%Y%m%d}"

@@ -191,6 +191,8 @@ HR_EXACT = {
     'Retention must be a number of days.': 'Retencija mora biti broj dana.',
     'Aggregates must be kept at least as long as detail data.': 'Dnevne brojke moraju se čuvati barem jednako dugo kao detaljni podaci.',
     'A shorter retention permanently deletes older data. Confirm to continue.': 'Kraća retencija trajno briše starije podatke. Potvrdite za nastavak.',
+    'Enter an e-mail address or a user name (at least 3 characters).': 'Upišite e-mail adresu ili korisničko ime (barem 3 znaka).',
+    'To delete, type the address or user name again.': 'Za brisanje ponovno upišite adresu ili korisničko ime.',
 }
 
 # (regex, replacement) applied in order to parts of a status

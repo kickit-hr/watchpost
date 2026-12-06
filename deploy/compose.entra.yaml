@@ -1,6 +1,6 @@
-# Opcionalno: Watchpost iza Entra ID prijave (oauth2-proxy).  sudo docker compose -f compose.entra.yaml up -d --build
-# Image se gradi iz mape iznad (..).
-# Prije prvog pokretanja: deploy/secrets/esc_master_key i deploy/.env (vidi dokumentaciju).
+# Optional: Watchpost behind Entra ID login (oauth2-proxy).  sudo docker compose -f compose.entra.yaml up -d --build
+# The image is built from the parent folder (..).
+# Before first start: deploy/secrets/esc_master_key and deploy/.env (see documentation).
 name: watchpost
 
 services:
@@ -9,16 +9,16 @@ services:
     image: watchpost:latest
     restart: unless-stopped
     environment:
-      WATCHPOST_SCHEDULER: "0"                     # raspored izvršava worker
-      WATCHPOST_ALLOWED_HOSTS: ${WATCHPOST_PUBLIC_HOST}  # npr. watchpost.primjer.hr
-      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}    # za "Pošalji sada" u sučelju
+      WATCHPOST_SCHEDULER: "0"                     # the worker runs schedules
+      WATCHPOST_ALLOWED_HOSTS: ${WATCHPOST_PUBLIC_HOST}  # e.g. watchpost.example.com
+      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}    # for "Send now" in the console
       GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
       GRAPH_SENDER: ${GRAPH_SENDER}
     volumes:
       - ./data:/data
     secrets: [esc_master_key, graph_mailer.key, graph_mailer.crt]
-    networks: [internal, egress]             # egress: "Testiraj vezu" i "Prikupi sada"
-    # namjerno bez "ports": do weba se dolazi samo preko oauth2-proxyja
+    networks: [internal, egress]             # egress: "Test connection" and "Collect now"
+    # intentionally no "ports": the web is reachable only through oauth2-proxy
 
   worker:
     image: watchpost:latest
@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     command: ["python", "scheduler.py", "--loop"]
     environment:
-      WATCHPOST_COLLECT_EVERY: "1"                 # automatsko dohvaćanje uključeno; učestalost po klijentu u konzoli
+      WATCHPOST_COLLECT_EVERY: "1"                 # automatic collection on; frequency per tenant in the console
       GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}
       GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
       GRAPH_SENDER: ${GRAPH_SENDER}
@@ -37,7 +37,7 @@ services:
     networks: [internal, egress]
 
   auth:
-    # Entra ID prijava ispred sučelja (samo korisnici iz ENTRA_EMAIL_DOMAINS)
+    # Entra ID login in front of the console (only users from ENTRA_EMAIL_DOMAINS)
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     restart: unless-stopped
     depends_on: [web]

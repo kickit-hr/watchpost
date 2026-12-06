@@ -102,6 +102,9 @@ def control():
     if "client_id" not in jcols:
         con.execute("ALTER TABLE report_job ADD COLUMN client_id TEXT")
         con.commit()
+    if "pseudonymize" not in jcols:   # GDPR: mask addresses and user names in the report
+        con.execute("ALTER TABLE report_job ADD COLUMN pseudonymize INTEGER DEFAULT 0")
+        con.commit()
     if "retention_days" not in {r[1] for r in con.execute("PRAGMA table_info(tenant)")}:
         con.execute("ALTER TABLE tenant ADD COLUMN retention_days INTEGER")   # NULL = global retention
         con.commit()
@@ -305,7 +308,7 @@ def mark(con, tid, kind, status):
 
 JOB_FIELDS = ("id", "tenant_id", "name", "period_kind", "period_days", "in_domains", "out_domains", "fmt", "freq",
               "weekday", "monthday", "hour", "recipients", "enabled", "next_run_at", "last_run_at", "last_status",
-              "last_files", "created_at", "updated_at", "lang", "kind", "client_id")
+              "last_files", "created_at", "updated_at", "lang", "kind", "client_id", "pseudonymize")
 JOB_KINDS = ("esc", "ses")
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 WEEKDAYS_HR = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
@@ -381,6 +384,7 @@ def save_job(con, data, actor="local"):
                       hour=min(max(int(data.get("hour") if data.get("hour") not in (None, "") else 7), 0), 23),
                       recipients=json.dumps(recips), enabled=int(bool(data.get("enabled", True))),
                       lang=data.get("lang") if data.get("lang") in ("en", "hr") else "en",
+                      pseudonymize=int(data.get("pseudonymize") in (1, "1", True, "on")),
                       updated_at=int(time.time()))
     except (TypeError, ValueError):
         return None, "The schedule is not valid."

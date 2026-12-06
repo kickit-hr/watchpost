@@ -1,7 +1,7 @@
 """Data retention: how long detail data and daily aggregates are kept.
 
 Global settings are stored in control.sqlite (app_setting, key "retention"):
-    {"esc_detail": 90, "esc_agg": 400, "ses_detail": 90, "ses_agg": 400}
+    {"esc_detail": 90, "esc_agg": 400, "ses_detail": 90, "ses_agg": 400, "audit": 365}
 Detail data (messages, incidents, clicks, raw JSON, SES events and incidents) contains personal data.
 Daily aggregates hold only counts per day and category or severity, so they can be kept longer.
 An ESC or SES tenant can override the detail retention (column retention_days; NULL = global).
@@ -16,8 +16,8 @@ import esc_db
 import ses_db
 import tenants
 
-DEFAULTS = {"esc_detail": 90, "esc_agg": 400, "ses_detail": 90, "ses_agg": 400}
-LIMITS = {"esc_detail": (7, 365), "esc_agg": (90, 1100), "ses_detail": (7, 365), "ses_agg": (90, 1100)}
+DEFAULTS = {"esc_detail": 90, "esc_agg": 400, "ses_detail": 90, "ses_agg": 400, "audit": 365}
+LIMITS = {"esc_detail": (7, 365), "esc_agg": (90, 1100), "ses_detail": (7, 365), "ses_agg": (90, 1100), "audit": (30, 3650)}
 DETAIL_LIMITS = (7, 365)
 APPLY_EVERY = 3600
 _last_apply = 0.0
@@ -123,6 +123,8 @@ def apply_all(ctl, force=False):
     _last_apply = time.time()
     import ses_collector
     g = get(ctl)
+    ctl.execute("DELETE FROM audit WHERE ts < ?", (int(time.time()) - g["audit"] * 86400,))
+    ctl.commit()
     for t in tenants.list_all(ctl):
         try:
             d, a = esc_days(t, g)

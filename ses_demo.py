@@ -66,7 +66,7 @@ def main():
             sev = random.choices([1, 2, 3, 4, 5], [40, 25, 18, 10, 7])[0]
             ev = {"uuid": f"demo-e{n}", "time": ts * 1000, "type_id": tid, "severity_id": sev, "feature_name": feat,
                   "device_name": d["name"], "device_uid": d["id"], "device_ip": d["ipv4_addresses"][0],
-                  "device_os_name": d["os"]["name"], "user_name": f"PRIMJER\\{d['_user'] or 'svc-backup'}", "message": "demo"}
+                  "device_os_name": d["os"]["name"], "user_name": f"EXAMPLE\\{d['_user'] or 'svc-backup'}", "message": "demo"}
             if sev >= 4 or tid == 8031:
                 ev["threat"] = {"name": random.choice(THREATS)}
                 ev["file"] = {"name": "racun.docm", "path": f"C:\\Users\\{d['_user'] or 'svc'}\\Downloads\\racun.docm",

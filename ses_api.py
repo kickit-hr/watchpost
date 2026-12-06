@@ -218,6 +218,18 @@ def clients_payload(ctl):
     return out
 
 
+def _audit_read(h, st, action, detail):
+    try:
+        ctl = tenants.control()
+        try:
+            tenants.audit(ctl, st["id"], action, str(detail)[:120], h.actor())
+            ctl.commit()
+        finally:
+            ctl.close()
+    except Exception:  # noqa: BLE001 - auditing must not break reading
+        pass
+
+
 def handle_get(h, path, q, tenant_from):
     """Returns True if the path was handled. h = server.Handler."""
     if path == "/api/clients":
@@ -253,6 +265,8 @@ def handle_get(h, path, q, tenant_from):
     try:
         api = SesApi(con, q, st)
         api.cfg = st
+        if path in ("/api/ses/event", "/api/ses/incident"):
+            _audit_read(h, st, "view SES " + path.rsplit("/", 1)[1], (q.get("uuid") or q.get("uid") or [""])[0])
         data = getattr(api, ROUTES[path])()
         if isinstance(data, dict) and path == "/api/ses/summary":
             data["config"] = ses_collector.public(st)
