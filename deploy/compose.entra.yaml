@@ -1,0 +1,73 @@
+# Opcionalno: Watchpost iza Entra ID prijave (oauth2-proxy).  sudo docker compose -f compose.entra.yaml up -d --build
+# Image se gradi iz mape iznad (..).
+# Prije prvog pokretanja: deploy/secrets/esc_master_key i deploy/.env (vidi dokumentaciju).
+name: watchpost
+
+services:
+  web:
+    build: { context: .., platforms: ["linux/amd64"] }
+    image: watchpost:latest
+    restart: unless-stopped
+    environment:
+      WATCHPOST_SCHEDULER: "0"                     # raspored izvršava worker
+      WATCHPOST_ALLOWED_HOSTS: ${WATCHPOST_PUBLIC_HOST}  # npr. watchpost.primjer.hr
+      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}    # za "Pošalji sada" u sučelju
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
+      GRAPH_SENDER: ${GRAPH_SENDER}
+    volumes:
+      - ./data:/data
+    secrets: [esc_master_key, graph_mailer.key, graph_mailer.crt]
+    networks: [internal, egress]             # egress: "Testiraj vezu" i "Prikupi sada"
+    # namjerno bez "ports": do weba se dolazi samo preko oauth2-proxyja
+
+  worker:
+    image: watchpost:latest
+    depends_on: [web]
+    restart: unless-stopped
+    command: ["python", "scheduler.py", "--loop"]
+    environment:
+      WATCHPOST_COLLECT_EVERY: "1"                 # automatsko dohvaćanje uključeno; učestalost po klijentu u konzoli
+      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
+      GRAPH_SENDER: ${GRAPH_SENDER}
+      WATCHPOST_MAIL_ENABLED: ${WATCHPOST_MAIL_ENABLED:-0}
+    volumes:
+      - ./data:/data
+    secrets: [esc_master_key, graph_mailer.key, graph_mailer.crt]
+    networks: [internal, egress]
+
+  auth:
+    # Entra ID prijava ispred sučelja (samo korisnici iz ENTRA_EMAIL_DOMAINS)
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://login.microsoftonline.com/${ENTRA_TENANT_ID}/v2.0
+      OAUTH2_PROXY_CLIENT_ID: ${ENTRA_CLIENT_ID}
+      OAUTH2_PROXY_CLIENT_SECRET_FILE: /run/secrets/entra_client_secret
+      OAUTH2_PROXY_COOKIE_SECRET_FILE: /run/secrets/oauth2_cookie_secret
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${ENTRA_EMAIL_DOMAINS}
+      OAUTH2_PROXY_REDIRECT_URL: https://${WATCHPOST_PUBLIC_HOST}/oauth2/callback
+      OAUTH2_PROXY_UPSTREAMS: http://web:8765/
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_PASS_USER_HEADERS: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+    secrets: [entra_client_secret, oauth2_cookie_secret]
+    ports:
+      - "127.0.0.1:18765:4180"              # DSM Reverse Proxy (HTTPS) -> localhost:18765
+    networks: [internal, egress]
+
+secrets:
+  esc_master_key: { file: ./secrets/esc_master_key }
+  entra_client_secret: { file: ./secrets/entra_client_secret }
+  oauth2_cookie_secret: { file: ./secrets/oauth2_cookie_secret }
+  graph_mailer.key: { file: ./secrets/graph_mailer.key }
+  graph_mailer.crt: { file: ./secrets/graph_mailer.crt }
+
+networks:
+  internal: { internal: true }
+  egress: {}

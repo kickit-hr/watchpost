@@ -1,8 +1,39 @@
 # Watchpost
 
-Security reporting for Symantec Email Security.cloud and Symantec Endpoint Security,
-with Carbon Black and ZTNA planned. Self-hosted (Docker), multi-tenant, HTML/PDF reports by email.
+Self-hosted security reporting for **Symantec Email Security.cloud** and **Symantec Endpoint Security**
+(Carbon Black and ZTNA planned). One console for many clients and tenants, scheduled HTML/PDF reports by e-mail
+(SMTP or Microsoft 365 Graph), encrypted credentials, no cloud dependency.
 
-Status: under preparation for the first public release.
+> Status: preparing the first public release. Installation docs, the Docker image on GHCR and the first-run
+> wizard are on the way. The console has **no login yet**: expose port 8765 only to your admin network.
 
-Licensed under the Apache License 2.0. © 2026 Kick IT d.o.o.
+## Quick look with demo data (no credentials needed)
+
+```
+pip install -r requirements.txt
+python demo_data.py            # demo Email Security tenant "demo"
+python ses_demo.py             # demo Endpoint data for the same client
+python server.py               # http://127.0.0.1:8765
+```
+
+Data is stored in `%LOCALAPPDATA%\watchpost` (Windows) or `./data`; override with `WATCHPOST_DATA_DIR`.
+
+## Configuration (environment)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WATCHPOST_DATA_DIR` | see above | SQLite databases, reports, logs |
+| `WATCHPOST_HOST` / `WATCHPOST_PORT` | `127.0.0.1` / `8765` | Web console address |
+| `WATCHPOST_ALLOWED_HOSTS` | – | Host names/IPs the console answers to (DNS-rebinding protection) |
+| `WATCHPOST_MASTER_KEY_FILE` | `/run/secrets/esc_master_key` or `DATA_DIR/master.key` | AES-256-GCM key for stored credentials |
+| `WATCHPOST_PROXY` | – | Outbound HTTP proxy |
+| `WATCHPOST_REPORT_DIR` | `./reports` (Docker: `/data/reports`) | Generated reports |
+
+Older `ESC_*` names are still accepted.
+
+## Licence
+
+Apache License 2.0 – see [LICENSE](LICENSE) and [NOTICE](NOTICE). © 2026 Kick IT d.o.o.
+
+Symantec, Broadcom and Carbon Black are trademarks of their respective owners. Watchpost is not affiliated with
+or endorsed by Broadcom Inc.

@@ -1,0 +1,7 @@
+__pycache__/
+reports/
+data/
+deploy/secrets/
+config.json
+*.bat
+*.md
