@@ -1,0 +1,8 @@
+# Build the image from this repository instead of pulling it from ghcr.io:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  web:
+    build: { context: .. }
+    image: watchpost:local
+  worker:
+    image: watchpost:local

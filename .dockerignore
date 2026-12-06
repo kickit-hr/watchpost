@@ -1,7 +1,11 @@
+.git
+.github
 __pycache__/
 reports/
 data/
-deploy/secrets/
+secrets/
+deploy/
 config.json
+.env
 *.bat
 *.md
