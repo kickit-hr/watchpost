@@ -204,7 +204,7 @@ def delete_config(ctl, sid, actor="local", remove_data=True):
         ctl.execute("DELETE FROM ses_config WHERE tenant_id=?", (sid,))   # old table (rollback)
     except sqlite3.OperationalError:
         pass
-    tenants.audit(ctl, sid, "SES tenant obrisan", st["name"], actor)
+    tenants.audit(ctl, sid, "SES tenant deleted", st["name"], actor)
     ctl.commit()
 
 
@@ -223,7 +223,7 @@ def collect_due(cfg, now=None):
 
 
 def db_path(st):
-    """st = redak ses_tenant."""
+    """st = ses_tenant row."""
     return os.path.join(st["data_dir"] or os.path.join(SES_DIR, st["id"]), "ses.sqlite")
 
 
