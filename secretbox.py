@@ -3,7 +3,8 @@
 AES-256-GCM (package `cryptography`). The master key is NEVER in the database:
   1. WATCHPOST_MASTER_KEY_FILE (or the old ESC_MASTER_KEY_FILE): path to the key file, or
   2. /run/secrets/esc_master_key (Docker secret), or
-  3. <DATA_DIR>/master.key, created on first start (local development).
+  3. /secrets/master_key in the container image (created by docker-entrypoint.sh on first start), or
+  4. <DATA_DIR>/master.key, created on first start (local development).
 The key is 32 bytes written as base64. If the key is lost, passwords must be entered again.
 
 Stored value format: "v1:" + base64(nonce(12) || ciphertext+tag).
@@ -16,6 +17,7 @@ import esc_db
 from wpenv import env
 
 DOCKER_SECRET = "/run/secrets/esc_master_key"
+CONTAINER_KEY = "/secrets/master_key"
 LOCAL_KEY = os.path.join(esc_db.DATA_DIR, "master.key")
 
 try:
@@ -39,6 +41,8 @@ def key_source():
         return explicit
     if os.path.exists(DOCKER_SECRET):
         return DOCKER_SECRET
+    if os.path.exists(CONTAINER_KEY):
+        return CONTAINER_KEY
     return LOCAL_KEY
 
 

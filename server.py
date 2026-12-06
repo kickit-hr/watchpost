@@ -465,6 +465,33 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 ctl.close()
             return
+        if url.path == "/api/branding":
+            import branding
+            ctl = tenants.control()
+            try:
+                self.send_json(branding.public(ctl))
+            finally:
+                ctl.close()
+            return
+        if url.path == "/branding/logo":
+            import branding
+            ctl = tenants.control()
+            try:
+                data, mime = branding.logo_bytes(ctl)
+            finally:
+                ctl.close()
+            if not data:
+                self.send(404, b"Not found", "text/plain")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if url.path == "/api/retention":
             import retention
             ctl = tenants.control()
@@ -625,7 +652,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send(403, b"Forbidden", "text/plain")
             return
         try:
-            length = min(int(self.headers.get("Content-Length") or 0), 64 * 1024)
+            limit = 400 * 1024 if self.path.startswith("/api/branding/logo") else 64 * 1024  # base64 logo up to 200 KB
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > limit:
+                self.send_json({"error": "Request too large."}, 413)
+                return
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             self.send_json({"error": "Invalid JSON."}, 400)
@@ -653,6 +684,19 @@ class Handler(BaseHTTPRequestHandler):
                 cid = "" if data.get("c") in (None, "", "*") else str(data.get("c"))
                 res, err = privacy.delete(ctl, cid, data.get("q"), data.get("confirm"), self.actor())
                 self.send_json({"error": err}, 400) if err else self.send_json(dict(res, ok=True))
+                return
+            if url.path.startswith("/api/branding/"):
+                import branding
+                if url.path == "/api/branding/save":
+                    pub, err = branding.save(ctl, data, self.actor())
+                elif url.path == "/api/branding/logo":
+                    pub, err = branding.save_logo(ctl, data, self.actor())
+                elif url.path == "/api/branding/logo/delete":
+                    pub, err = branding.delete_logo(ctl, self.actor()), None
+                else:
+                    self.send(404, b"Not found", "text/plain")
+                    return
+                self.send_json({"error": err}, 400) if err else self.send_json({"ok": True, "branding": pub})
                 return
             if url.path == "/api/retention/save":
                 import retention

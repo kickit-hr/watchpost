@@ -31,7 +31,7 @@ Everything is stored in the data folder (`WATCHPOST_DATA_DIR`, in Docker `/data`
 
 - `control.sqlite`: clients, tenants, schedules, settings, audit log. Passwords, OAuth credentials, the SMTP password and
   the private key of the mail certificate are encrypted with AES-256-GCM. The master key is outside the database
-  (Docker secret `esc_master_key`, `WATCHPOST_MASTER_KEY_FILE`, or `master.key` in the data folder).
+  (Docker: `./secrets/master_key`, or `WATCHPOST_MASTER_KEY_FILE`, or `master.key` in the data folder).
 - `tenants/<id>/esc.sqlite`: Email Security data, one database per tenant.
 - `ses/<id>/ses.sqlite`: Symantec Endpoint data, one database per tenant.
 - `reports/` (`WATCHPOST_REPORT_DIR`; in Docker `/data/reports`): generated reports (HTML and PDF).

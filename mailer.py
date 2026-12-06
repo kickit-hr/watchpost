@@ -19,6 +19,7 @@ Until "enabled" is on, scheduled reports are NOT sent ("Send now" works manually
 """
 import argparse
 import base64
+import html
 import hashlib
 import json
 import mimetypes
@@ -323,6 +324,11 @@ def get_token(s=None):
 def _inline_images(html_body):
     """data: images (logo) -> (html with cid:, [(cid, subtype, bytes)]). Outlook often blocks data: URIs."""
     imgs = []
+    # E-mail clients (Outlook, Gmail) do not show SVG: an SVG logo becomes the organisation name as text.
+    name = html.escape(branding.display_name())
+    html_body = re.sub(r'<img src="data:image/svg\+xml;base64,[A-Za-z0-9+/=]+"[^>]*>',
+                       f'<span style="font:700 22px Segoe UI,Arial,sans-serif;color:{branding.get()["primary"]}">{name}</span>',
+                       html_body)
 
     def _cid(m):
         cid = f"img{len(imgs) + 1}@esc"
@@ -345,6 +351,9 @@ def _send_graph(s, recipients, subject, html_body, attachments, token=None):
                         "contentBytes": base64.b64encode(fh.read()).decode()})
     msg = {"subject": subject, "body": {"contentType": "HTML", "content": html_body},
            "toRecipients": [{"emailAddress": {"address": a}} for a in recipients]}
+    name = s.get("sender_name") or branding.sender_name()
+    if name:
+        msg["from"] = {"emailAddress": {"address": s["sender"], "name": name}}
     if att:
         msg["attachments"] = att
     req = urllib.request.Request(f"{GRAPH}/users/{urllib.parse.quote(s['sender'])}/sendMail",
@@ -396,7 +405,7 @@ def build_smtp_message(s, recipients, subject, html_body, attachments=()):
     html_body, imgs = _inline_images(html_body)
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = formataddr((s.get("sender_name") or "", s["sender"]))
+    msg["From"] = formataddr((s.get("sender_name") or branding.sender_name(), s["sender"]))
     msg["To"] = ", ".join(recipients)
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=s["sender"].split("@")[-1])

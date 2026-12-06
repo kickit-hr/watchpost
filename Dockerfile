@@ -1,5 +1,13 @@
-# Watchpost: web console + worker (collectors and scheduled reports). Platform: linux/amd64.
+# Watchpost: web console + worker (collectors and scheduled reports). Platforms: linux/amd64, linux/arm64.
 FROM python:3.12-slim-bookworm
+
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Watchpost" \
+      org.opencontainers.image.description="Security analytics and reports for Symantec Email Security.cloud and Endpoint Security" \
+      org.opencontainers.image.vendor="Kick IT d.o.o." \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/kickit-hr/watchpost" \
+      org.opencontainers.image.version="${VERSION}"
 
 # Chromium for PDF reports, fonts with extended Latin characters, tzdata for schedule local time
 RUN apt-get update \
@@ -13,18 +21,25 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 COPY static ./static
 COPY LICENSE NOTICE ./
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN useradd --system --uid 1026 --home /app esc && mkdir -p /data && chown esc /data
-USER esc
+RUN mkdir -p /data /secrets
 
+# The entrypoint starts as root, fixes ownership of /data and drops to PUID:PGID.
 ENV WATCHPOST_DATA_DIR=/data \
     WATCHPOST_REPORT_DIR=/data/reports \
     WATCHPOST_HOST=0.0.0.0 \
     WATCHPOST_PORT=8765 \
     WATCHPOST_BROWSER=/usr/bin/chromium \
     WATCHPOST_CHROMIUM_NO_SANDBOX=1 \
-    TZ=Europe/Zagreb \
-    PYTHONUNBUFFERED=1
+    WATCHPOST_VERSION=${VERSION} \
+    PUID=1000 \
+    PGID=1000 \
+    TZ=UTC \
+    HOME=/tmp \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
 EXPOSE 8765
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["python", "server.py"]
