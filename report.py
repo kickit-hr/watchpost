@@ -1,11 +1,11 @@
-"""Generira sigurnosni report za Email Security.cloud (HTML za e-mail i PDF za privitak).
+"""Generates the Email Security.cloud security report (HTML for the email body, PDF as attachment).
 
-    python report.py --tenant acme         # zadnjih 7 dana -> reports\\acme\\
+    python report.py --tenant acme         # last 7 days -> reports\\acme\\
     python report.py --tenant acme --days 30
     python report.py --from 01.11.2026 --to 30.11.2026
-    python report.py --pdf                   # i PDF (Microsoft Edge headless, A4)
+    python report.py --pdf                   # also PDF (Microsoft Edge/Chromium headless, A4)
 
-Brojke dolaze iz lokalne baze (esc_db). Jezik: --lang en (zadano) ili hr; argumenti datuma uvijek DD.MM.GGGG.
+Figures come from the local database (esc_db). Language: --lang en (default) or hr; date arguments are always DD.MM.YYYY.
 """
 import argparse
 import base64
@@ -28,12 +28,12 @@ from wpenv import env
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 REPORT_DIR = env("REPORT_DIR") or os.path.join(BASE_DIR, "reports")
 
-# Neutralna Watchpost paleta; "primary" se po organizaciji zamjenjuje iz branding.py (set_primary).
+# Neutral Watchpost palette; "primary" is replaced per organisation from branding.py.
 C = {"primary": "#1E293B", "dark": "#0F172A", "accent": "#475569", "orange": "#D97706", "green": "#196B24",
      "light": "#E8E8E8", "ink": "#1F2933", "muted": "#5F6B7A"}
 FONT = "'Opinion Pro Cn Lt','Arial Narrow',Arial,Helvetica,sans-serif"
 CAT_COLOR = {"Malware": "#B42318", "Phishing/BEC": C["orange"], "Spam": "#B08800", "Policy": "#6941C6",
-             "Ostalo": C["muted"], "Čisto": C["green"]}
+             "Other": C["muted"], "Clean": C["green"]}
 BLOCK_WORDS = ("block", "quarantin", "reject", "delete", "drop", "isolat", "redirect", "bounce")
 
 
@@ -45,7 +45,7 @@ def load_cfg():
     return {}
 
 
-# ---------------- jezik (en zadano, hr) ----------------
+# ---------------- language (en default, hr) ----------------
 LANGS = ("en", "hr")
 _ctx = threading.local()
 MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -123,7 +123,7 @@ T = {
         "d": "d", "h": "h", "min": "min",
     },
 }
-CAT_LABEL = {"en": {"Ostalo": "Other", "Čisto": "Clean"}, "hr": {}}
+CAT_LABEL = {"en": {}, "hr": {"Other": "Ostalo", "Clean": "Čisto"}}
 
 
 def tr(key, lang=None, **kw):
@@ -193,8 +193,8 @@ def _dom_set(v):
 
 
 def build(con, start, end, own_domains, in_domains=None, out_domains=None):
-    """in_domains: dolazna pošta prema tim domenama (primatelji); out_domains: odlazna s tih domena
-    (pošiljatelj). None = sve, prazna lista = taj smjer se izostavlja."""
+    """in_domains: inbound mail to these domains (recipients); out_domains: outbound mail from these domains
+    (sender). None = all, empty list = that direction is left out."""
     rows = con.execute("""SELECT x_msg_ref, is_outbound, env_from, env_to, category, action, spf, dkim, dmarc
                           FROM message WHERE ts >= ? AND ts < ?""", (start, end)).fetchall()
     ind, outd = _dom_set(in_domains), _dom_set(out_domains)
@@ -208,7 +208,7 @@ def build(con, start, end, own_domains, in_domains=None, out_domains=None):
     total = len(rows)
     inbound = [r for r in rows if not r["is_outbound"]]
     cats = Counter(r["category"] for r in rows)
-    detected = [r for r in rows if r["category"] != "Čisto"]
+    detected = [r for r in rows if r["category"] != "Clean"]
     blocked = sum(1 for r in detected if is_blocked(r["action"]))
 
     ext_senders, spam_senders, threat_senders, recips, attacked = Counter(), Counter(), Counter(), Counter(), Counter()
@@ -238,7 +238,7 @@ def build(con, start, end, own_domains, in_domains=None, out_domains=None):
     return {
         "start": start, "end": end, "own_domains": own_domains,
         "in_domains": sorted(ind) if ind is not None else None, "out_domains": sorted(outd) if outd is not None else None, "total": total, "inbound": len(inbound),
-        "outbound": total - len(inbound), "clean": cats.get("Čisto", 0), "detected": len(detected), "blocked": blocked,
+        "outbound": total - len(inbound), "clean": cats.get("Clean", 0), "detected": len(detected), "blocked": blocked,
         "cats": cats, "clicks": clicks[0] or 0, "clicks_high": clicks[1] or 0, "auth": auth,
         "top_ext": ext_senders.most_common(5), "top_spam": spam_senders.most_common(5),
         "top_threat_domains": threat_senders.most_common(5), "top_recips": recips.most_common(5),
@@ -251,8 +251,8 @@ QUARANTINE_LIMIT = 50
 
 
 def admin_quarantine(con, start, end, refs=None):
-    """Poruke u admin karanteni (malware, phishing, pravila ili AV Quarantine PEN ID) u razdoblju, najnovije prve.
-    Data Feed ne javlja puštanje/brisanje, pa je starost = vrijeme od karanteniranja do generiranja izvještaja."""
+    """Messages in admin quarantine (malware, phishing, policy or AV Quarantine PEN ID) in the period, newest first.
+    The Data Feed does not report release/deletion, so age = time from quarantine until the report is generated."""
     pen = "NULLIF(NULLIF(CAST(json_extract(r.payload, '$.emailInfo.avQuarantinePenId') AS TEXT), ''), '0')"
     rows = con.execute(f"""
         SELECT m.x_msg_ref, m.ts, m.env_from, m.env_to, m.subject, m.category, m.action, {pen} pen_id,
@@ -271,7 +271,7 @@ def admin_quarantine(con, start, end, refs=None):
             "rows": [dict(x) for x in rows[:QUARANTINE_LIMIT]]}
 
 
-# ---------------- HTML (tablični, inline stilovi: radi u Outlooku) ----------------
+# ---------------- HTML (tables, inline styles: works in Outlook) ----------------
 
 def _e(s):
     return html.escape(str(s if s is not None else ""))
@@ -326,7 +326,7 @@ def _bar_rows(d):
 
 
 def report_logo(logo_src):
-    """Zaglavlje izvještaja: logo organizacije ili njezin naziv (zadano „Watchpost”)."""
+    """Report header: the organisation's logo or its name (default "Watchpost")."""
     b = branding.get()
     C["primary"] = b["primary"]
     name = branding.display_name(b)
@@ -452,32 +452,32 @@ def find_edge():
     return None
 
 
-PDF_ERROR = ""  # razlog zadnjeg neuspjelog PDF-a (za status rasporeda i log)
+PDF_ERROR = ""  # reason for the last failed PDF (for schedule status and log)
 
 
 def html_to_pdf(html_path, pdf_path):
-    """HTML -> PDF preko Edge/Chromium headless. Vraća putanju ili None (razlog u PDF_ERROR)."""
+    """HTML -> PDF via Edge/Chromium headless. Returns the path or None (reason in PDF_ERROR)."""
     global PDF_ERROR
     PDF_ERROR = ""
     browser = find_edge()
     if not browser:
-        PDF_ERROR = "nema Edge/Chromium"
-        print("PDF preskočen: Microsoft Edge/Chromium nije pronađen.")
+        PDF_ERROR = "no Edge/Chromium"
+        print("PDF skipped: Microsoft Edge/Chromium not found.")
         return None
-    # Vlastiti privremeni profil: u containeru korisnik nema zapisivi HOME pa bi Chromium pao
+    # Own temporary profile: in the container the user has no writable HOME, so Chromium would fail
     # ("Failed to create headless user data directory").
     profile = tempfile.mkdtemp(prefix="watchpost-chromium-")
     child_env = dict(os.environ, HOME=profile, XDG_CONFIG_HOME=profile, XDG_CACHE_HOME=profile)
     args = [browser, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
             "--disable-crash-reporter", f"--user-data-dir={profile}"]
-    if env("CHROMIUM_NO_SANDBOX") == "1":  # u Docker containeru
+    if env("CHROMIUM_NO_SANDBOX") == "1":  # inside a Docker container
         args += ["--no-sandbox", "--disable-dev-shm-usage"]
     try:
         r = subprocess.run(args + [f"--print-to-pdf={pdf_path}", "file:///" + html_path.replace("\\", "/").lstrip("/")],
                            check=False, timeout=120, capture_output=True, env=child_env)
         if not os.path.exists(pdf_path):
             err = (r.stderr or b"").decode(errors="replace").strip().splitlines()
-            PDF_ERROR = f"Chromium izlaz {r.returncode}: {err[-1][:200] if err else '-'}"
+            PDF_ERROR = f"Chromium exit code {r.returncode}: {err[-1][:200] if err else '-'}"
     except (OSError, subprocess.TimeoutExpired) as e:
         PDF_ERROR = f"Chromium: {e}"
     finally:
@@ -490,7 +490,7 @@ def logo_data_uri(cfg):
 
 
 def generate(t, start, end, pdf=False, logo_src=None, in_domains=None, out_domains=None, html_file=True, lang="en"):
-    """t = redak klijenta iz tenants. Vraća (podaci, html, putanja_html_ili_None, putanja_pdf_ili_None)."""
+    """t = tenant row from tenants. Returns (data, html, html_path_or_None, pdf_path_or_None)."""
     cfg = load_cfg()
     con = tenants.connect_tenant(t)
     own = json.loads(t["own_domains"] or "[]")
@@ -512,7 +512,7 @@ def generate(t, start, end, pdf=False, logo_src=None, in_domains=None, out_domai
 
 
 def period_range(kind, days=7, now=None):
-    """kind: days (zadnjih N punih dana), prev_week (prošli pon-ned), prev_month (prošli kalendarski mjesec)."""
+    """kind: days (last N full days), prev_week (previous Mon-Sun), prev_month (previous calendar month)."""
     today = (now or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
     if kind == "prev_week":
         end = today - timedelta(days=today.weekday())
@@ -527,20 +527,20 @@ def period_range(kind, days=7, now=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Email Security.cloud izvještaj")
-    ap.add_argument("--tenant", required=True, help="oznaka klijenta")
-    ap.add_argument("--days", type=int, default=7, help="zadnjih N punih dana (zadano 7)")
-    ap.add_argument("--from", dest="date_from", help="početak, DD.MM.GGGG")
-    ap.add_argument("--to", dest="date_to", help="kraj (uključivo), DD.MM.GGGG")
-    ap.add_argument("--pdf", action="store_true", help="napravi i PDF (Edge headless)")
-    ap.add_argument("--lang", choices=LANGS, default="en", help="jezik izvještaja (zadano en)")
+    ap = argparse.ArgumentParser(description="Email Security.cloud report")
+    ap.add_argument("--tenant", required=True, help="tenant ID")
+    ap.add_argument("--days", type=int, default=7, help="last N full days (default 7)")
+    ap.add_argument("--from", dest="date_from", help="start, DD.MM.YYYY")
+    ap.add_argument("--to", dest="date_to", help="end (inclusive), DD.MM.YYYY")
+    ap.add_argument("--pdf", action="store_true", help="also create a PDF (Edge/Chromium headless)")
+    ap.add_argument("--lang", choices=LANGS, default="en", help="report language (default en)")
     args = ap.parse_args()
     start, end = period_from_args(args)
     t = tenants.get(tenants.control(), args.tenant)
     if not t:
-        raise SystemExit(f"Klijent '{args.tenant}' ne postoji.")
+        raise SystemExit(f"Tenant '{args.tenant}' does not exist.")
     d, _, html_path, pdf_path = generate(t, start, end, args.pdf, lang=args.lang)
-    print(f"Izvještaj {fmt_d(start)} – {fmt_d(end - 1)}: {fmt_n(d['total'])} poruka")
+    print(f"Report {fmt_d(start)} – {fmt_d(end - 1)}: {fmt_n(d['total'])} messages")
     print(f"HTML: {html_path}")
     if pdf_path:
         print(f"PDF:  {pdf_path}")

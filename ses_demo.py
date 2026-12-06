@@ -1,8 +1,8 @@
-"""Demo podaci za Symantec Endpoint (SES), da se sučelje vidi prije spajanja na API.
+"""Demo data for Symantec Endpoint (SES), so the console can be explored before connecting the API.
 
-    python ses_demo.py --tenant acme           # dodaje demo događaje, incidente i uređaje
-    python ses_demo.py --tenant acme --clear   # briše samo demo zapise (uuid/id počinje s 'demo-')
-Korisnička imena odgovaraju demo podacima za Email Security (demo_data.py).
+    python ses_demo.py --tenant acme           # adds demo events, incidents and devices
+    python ses_demo.py --tenant acme --clear   # deletes demo records only (uuid/id starts with 'demo-')
+User names match the Email Security demo data (demo_data.py).
 """
 import argparse
 import random
@@ -21,7 +21,7 @@ TYPES = [(8031, "MALWARE_PROTECTION"), (8027, "DETECTION_RESPONSE"), (8028, "MAL
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tenant", default="demo", help="oznaka SES tenanta (ako ne postoji, stvara se za klijenta istog imena)")
+    ap.add_argument("--tenant", default="demo", help="SES tenant ID (if it does not exist, it is created for the client with the same ID)")
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--per-day", type=int, default=120)
     ap.add_argument("--clear", action="store_true")
@@ -30,7 +30,7 @@ def main():
     t = ses_collector.get_config(ctl, a.tenant)
     if not t:
         if not tenants.get_client(ctl, a.tenant):
-            sys.exit(f"Ni SES tenant ni klijent '{a.tenant}' ne postoje.")
+            sys.exit(f"Neither SES tenant nor client '{a.tenant}' exists.")
         t, err = ses_collector.save_config(ctl, a.tenant, {"client_id": a.tenant, "name": f"{a.tenant} (demo)", "enabled": False})
         if err:
             sys.exit(err)
@@ -39,7 +39,7 @@ def main():
         for tb, col in (("ses_event", "uuid"), ("ses_incident", "uid"), ("ses_device", "id")):
             con.execute(f"DELETE FROM {tb} WHERE {col} LIKE 'demo-%'")
         con.commit()
-        print("SES demo podaci obrisani.")
+        print("SES demo data deleted.")
         return
     random.seed(7)
     now = int(time.time())
@@ -82,7 +82,7 @@ def main():
                                      "device_names": [random.choice(devs)["name"]]}, now)
     ses_db.set_state(con, "devices_at", now)
     con.commit()
-    print(f"SES demo: {n} događaja, {len(devs)} uređaja, 12 incidenata za klijenta {a.tenant}.")
+    print(f"SES demo: {n} events, {len(devs)} devices, 12 incidents for client {a.tenant}.")
 
 
 if __name__ == "__main__":

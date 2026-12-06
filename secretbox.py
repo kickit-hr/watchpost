@@ -1,13 +1,13 @@
-"""Šifriranje tajni (lozinke ESC servisnih korisnika) za spremanje u bazu.
+"""Encryption of secrets (service account passwords, API credentials) stored in the database.
 
-AES-256-GCM (paket `cryptography`). Glavni ključ NIKAD nije u bazi:
-  1. WATCHPOST_MASTER_KEY_FILE (ili stari ESC_MASTER_KEY_FILE) (putanja do datoteke s ključem), ili
-  2. /run/secrets/esc_master_key (Docker secret), ili
-  3. <DATA_DIR>/master.key, koji se stvara pri prvom pokretanju (lokalni razvoj).
-Ključ je 32 bajta zapisana kao base64. Ako se ključ izgubi, lozinke se moraju ponovno upisati.
+AES-256-GCM (package `cryptography`). The master key is NEVER in the database:
+  1. WATCHPOST_MASTER_KEY_FILE (or the old ESC_MASTER_KEY_FILE): path to the key file, or
+  2. /run/secrets/esc_master_key (Docker secret), or
+  3. <DATA_DIR>/master.key, created on first start (local development).
+The key is 32 bytes written as base64. If the key is lost, passwords must be entered again.
 
-Format spremljene vrijednosti: "v1:" + base64(nonce(12) || ciphertext+tag).
-Kao AAD se koristi ID klijenta, pa se šifrirana lozinka ne može prebaciti drugom klijentu.
+Stored value format: "v1:" + base64(nonce(12) || ciphertext+tag).
+The tenant ID is used as AAD, so an encrypted password cannot be moved to another tenant.
 """
 import base64
 import os
@@ -30,7 +30,7 @@ class SecretError(Exception):
 
 def _require():
     if AESGCM is None:
-        raise SecretError("Nedostaje Python paket 'cryptography'. Pokrenite: python -m pip install -r requirements.txt")
+        raise SecretError("Python package 'cryptography' is missing. Run: python -m pip install -r requirements.txt")
 
 
 def key_source():
@@ -46,7 +46,7 @@ def _load_key():
     path = key_source()
     if not os.path.exists(path):
         if path != LOCAL_KEY:
-            raise SecretError(f"Glavni ključ nije pronađen: {path}")
+            raise SecretError(f"Master key not found: {path}")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as fh:
@@ -54,7 +54,7 @@ def _load_key():
     with open(path, encoding="ascii") as fh:
         key = base64.b64decode(fh.read().strip())
     if len(key) != 32:
-        raise SecretError(f"Glavni ključ u {path} nije 32 bajta (base64).")
+        raise SecretError(f"Master key in {path} is not 32 bytes (base64).")
     return key
 
 
@@ -68,9 +68,9 @@ def encrypt(plaintext, aad):
 def decrypt(token, aad):
     _require()
     if not token or not token.startswith("v1:"):
-        raise SecretError("Nepoznat format šifrirane vrijednosti.")
+        raise SecretError("Unknown encrypted value format.")
     raw = base64.b64decode(token[3:])
     try:
         return AESGCM(_load_key()).decrypt(raw[:12], raw[12:], aad.encode("utf-8")).decode("utf-8")
     except Exception as e:  # InvalidTag
-        raise SecretError("Lozinku nije moguće dešifrirati (drugi glavni ključ?). Upišite je ponovno.") from e
+        raise SecretError("The password cannot be decrypted (different master key?). Enter it again.") from e

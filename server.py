@@ -1,8 +1,8 @@
-"""Lokalni web server za analizu Email Security.cloud događaja.
+"""Watchpost web server (console and JSON API).
 
     python server.py            # http://127.0.0.1:8765
-Lokalno sluša samo na 127.0.0.1 (bez prijave). U Dockeru WATCHPOST_HOST=0.0.0.0, a pristup se ograničava
-mrežno (prijava u sučelju dolazi u sljedećoj verziji).
+Locally it listens on 127.0.0.1 only (no login). In Docker WATCHPOST_HOST=0.0.0.0 and access is restricted
+at network level (login in the UI comes in the next version).
 """
 import json
 import os
@@ -28,7 +28,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 HOST, PORT = env("HOST", "127.0.0.1"), int(env("PORT", "8765"))
 ALLOWED_HOSTS = {h.strip().lower() for h in env("ALLOWED_HOSTS", "").split(",") if h.strip()}
-RUNNING = {}  # tenant_id -> True dok traje ručno pokrenuto prikupljanje
+RUNNING = {}  # tenant_id -> True while a manually started collection is running
 
 
 def domain_of(addr):
@@ -62,7 +62,7 @@ class Api:
         self.since = int(time.time() - days * 86400)
         self.direction = q.get("dir", ["all"])[0]
         dom = (q.get("dom", [""])[0] or "").strip().lower()
-        # domena se ugrađuje u SQL, zato je dopušten samo uzak skup znakova
+        # the domain is embedded in SQL, so only a narrow character set is allowed
         self.dom = dom if re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", dom or "") else ""
 
     def p(self, name, default=None):
@@ -70,7 +70,7 @@ class Api:
         return v if v not in ("", None) else default
 
     def dom_sql(self, alias="m"):
-        """Poruke domene: odlazne s te domene ili dolazne prema njoj."""
+        """Messages of a domain: outbound from it or inbound to it."""
         if not self.dom:
             return ""
         d = self.dom
@@ -90,7 +90,7 @@ class Api:
     def rows(self, sql, args=()):
         return [dict(r) for r in self.con.execute(sql, args).fetchall()]
 
-    # ---------- endpointi ----------
+    # ---------- endpoints ----------
     def summary(self):
         d = self.dir_sql()
         cats = self.rows(f"SELECT category, COUNT(*) n FROM message m WHERE ts>=?{d} GROUP BY category", (self.since,))
@@ -98,7 +98,7 @@ class Api:
         dirs = self.rows(f"SELECT is_outbound, COUNT(*) n FROM message m WHERE ts>=?{self.dom_sql()} GROUP BY is_outbound", (self.since,))
         clicks = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE ts>=?{self.click_dom()}", (self.since,)).fetchone()[0]
         affected = self.con.execute(
-            f"SELECT COUNT(DISTINCT env_to) FROM message m WHERE ts>=? AND category NOT IN ('Čisto','Spam'){d}",
+            f"SELECT COUNT(DISTINCT env_to) FROM message m WHERE ts>=? AND category NOT IN ('Clean','Spam'){d}",
             (self.since,)).fetchone()[0]
         last_run = self.rows("SELECT * FROM collector_run ORDER BY id DESC LIMIT 1")
         newest = self.con.execute("SELECT MAX(ts) FROM message").fetchone()[0]
@@ -116,9 +116,9 @@ class Api:
         return {"rows": rows, "categories": esc_db.CATEGORY_ORDER}
 
     def quarantine(self):
-        """Poruke koje je ESC stavio u karantenu (iz Data Feeda: akcija 'Quarantined' ili avQuarantinePenId).
-        kind: admin (malware, phishing, pravila ili PEN ID; zadano), spam, all. Stanje u karanteni
-        (pušteno/obrisano) feed ne sadrži."""
+        """Messages quarantined by ESC (from the Data Feed: action 'Quarantined' or avQuarantinePenId).
+        kind: admin (malware, phishing, policy or PEN ID; default), spam, all. The quarantine state
+        (released/deleted) is not in the feed."""
         pen = "NULLIF(NULLIF(CAST(json_extract(r.payload, '$.emailInfo.avQuarantinePenId') AS TEXT), ''), '0')"
         q_inc = "EXISTS (SELECT 1 FROM incident i WHERE i.x_msg_ref=m.x_msg_ref AND lower(i.action) LIKE '%quarantin%')"
         where = [f"m.ts>=?", f"(lower(COALESCE(m.action,'')) LIKE '%quarantin%' OR {q_inc} OR {pen} IS NOT NULL)"]
@@ -188,7 +188,7 @@ class Api:
         ref = self.p("ref")
         m = self.con.execute("SELECT * FROM message WHERE x_msg_ref=?", (ref,)).fetchone()
         if not m:
-            return {"error": "Poruka nije pronađena"}
+            return {"error": "Message not found"}
         m = dict(m)
         raw = self.con.execute("SELECT payload FROM raw_event WHERE id=?", (m.get("raw_id"),)).fetchone()
         return {"message": m,
@@ -219,7 +219,7 @@ class Api:
         return {"rows": rows, "by_service": by_service, "malware": malware}
 
     def top(self):
-        threat = "m.category NOT IN ('Čisto') AND m.is_outbound=0" + self.dom_sql()
+        threat = "m.category NOT IN ('Clean') AND m.is_outbound=0" + self.dom_sql()
         recips = Counter()
         for r in self.con.execute(f"SELECT env_to FROM message m WHERE ts>=? AND {threat} AND category!='Spam'",
                                   (self.since,)):
@@ -260,7 +260,7 @@ class Api:
             a["spf_fail"] += (r["spf"] or "").lower() in ("fail", "softfail")
             a["dkim_fail"] += (r["dkim"] or "").lower() == "fail"
             a["dmarc_fail"] += (r["dmarc"] or "").lower() == "fail"
-            a["threats"] += r["category"] not in ("Čisto",)
+            a["threats"] += r["category"] not in ("Clean",)
         for a in agg.values():
             for o in own:
                 base_o, base_a = o.split(".")[0], a["domain"].split(".")[0]
@@ -274,7 +274,7 @@ class Api:
         return {"rows": out[:100], "totals": totals, "own_domains": own}
 
     def domains(self):
-        """Domene iz logova (zadnjih 90 dana): dolazno = domene primatelja, odlazno = domene pošiljatelja."""
+        """Domains from the logs (last 90 days): inbound = recipient domains, outbound = sender domains."""
         since = int(time.time() - 90 * 86400)
         inbound, outbound = Counter(), Counter()
         for r in self.con.execute("SELECT is_outbound, env_from, env_to FROM message WHERE ts>=?", (since,)):
@@ -307,7 +307,7 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; cha
 
 
 def report_params(q):
-    """Parametri izvještaja iz URL-a: kind/days ili from/to (DD.MM.GGGG), in/out domene (zarezom)."""
+    """Report parameters from the URL: kind/days or from/to (DD.MM.YYYY), in/out domains (comma-separated)."""
     from datetime import datetime, timedelta
 
     def one(k, d=None):
@@ -332,11 +332,11 @@ def _run_collect(tid, reset_hours=None):
         ctl = tenants.control()
         t = tenants.get(ctl, tid)
         res = esc_collector.collect_tenant(t, None, reset_hours)
-        esc_collector.log(f"[{tid}] ručno iz konzole: {res}")
+        esc_collector.log(f"[{tid}] manual run from console: {res}")
         tenants.mark(ctl, tid, "collect", res)
         ctl.close()
     except Exception as e:  # noqa: BLE001
-        esc_collector.log(f"[{tid}] greška pri prikupljanju: {e}")
+        esc_collector.log(f"[{tid}] collection error: {e}")
     finally:
         RUNNING.pop(tid, None)
 
@@ -357,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def lang(self):
-        """Jezik sučelja: zaglavlje X-ESC-Lang ili ?lang= (zadano en)."""
+        """UI language: X-ESC-Lang header or ?lang= (default en)."""
         v = self.headers.get("X-ESC-Lang") or (parse_qs(urlparse(self.path).query).get("lang") or [""])[0]
         return i18n.norm(v)
 
@@ -369,13 +369,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send(code, i18n.text(msg, self.lang()).encode("utf-8"), "text/plain; charset=utf-8")
 
     def host_ok(self):
-        """Zaštita od DNS rebindinga: prihvaća samo localhost ili hostove iz WATCHPOST_ALLOWED_HOSTS."""
+        """DNS rebinding protection: accepts only localhost or hosts from WATCHPOST_ALLOWED_HOSTS."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         return host in ("127.0.0.1", "localhost", "::1") or host in ALLOWED_HOSTS
 
     def actor(self):
-        # Iza reverse proxyja s Entra ID prijavom (oauth2-proxy) stiže ime prijavljenog korisnika.
-        return self.headers.get("X-Forwarded-Email") or self.headers.get("X-Auth-Request-Email") or "lokalno"
+        # Behind a reverse proxy with Entra ID login (oauth2-proxy) the signed-in user's name arrives here.
+        return self.headers.get("X-Forwarded-Email") or self.headers.get("X-Auth-Request-Email") or "local"
 
     def tenant_from(self, q, ctl):
         tid = (q.get("t") or [""])[0]
@@ -412,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
             import mailer
             pem = mailer.cert_pem()
             if not pem:
-                self.send_text(404, "Nema certifikata.")
+                self.send_text(404, "No certificate.")
                 return
             self.send_response(200)
             self.send_header("Content-Type", "application/x-x509-ca-cert")
@@ -430,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 jobs = []
                 cid = (q.get("c") or [""])[0] or (t["client_id"] if t else "")
                 if t and (q.get("c") or [""])[0] and t["client_id"] != cid:
-                    t = None  # ESC tenant drugog klijenta (klijent ima samo SES)
+                    t = None  # ESC tenant of another client (the client has SES only)
                 for j in tenants.list_jobs(ctl, t["id"] if t else "", cid):
                     d = tenants.job_public(j)
                     d["last_files"] = [os.path.relpath(f, report.REPORT_DIR).replace(os.sep, "/")
@@ -438,7 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                     jobs.append(d)
                 import mailer
                 self.send_json({"jobs": jobs, "mail": mailer.status(),
-                                "weekdays": tenants.WEEKDAYS if self.lang() == "hr" else tenants.WEEKDAYS_EN})
+                                "weekdays": tenants.WEEKDAYS_HR if self.lang() == "hr" else tenants.WEEKDAYS})
             finally:
                 ctl.close()
             return
@@ -456,19 +456,19 @@ class Handler(BaseHTTPRequestHandler):
             ctl.close()
             if url.path in ("/report", "/report.pdf"):
                 if t is None:
-                    self.send_text(404, "Nema klijenata.")
+                    self.send_text(404, "No clients.")
                     return
                 try:
                     (start, end), ind, outd = report_params(q)
                 except ValueError:
-                    self.send_text(400, "Neispravan datum (DD.MM.GGGG).")
+                    self.send_text(400, "Invalid date (DD.MM.YYYY).")
                     return
                 pdf = url.path == "/report.pdf"
                 _, body, html_path, pdf_path = report.generate(t, start, end, pdf=pdf, in_domains=ind, out_domains=outd,
                                                               lang=self.lang())
                 if pdf:
                     if not pdf_path:
-                        self.send_text(500, "PDF nije napravljen: " + (report.PDF_ERROR or "nepoznat razlog"))
+                        self.send_text(500, "PDF not created: " + (report.PDF_ERROR or "unknown reason"))
                         return
                     with open(pdf_path, "rb") as fh:
                         data = fh.read()
@@ -498,17 +498,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, fh.read(), MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
 
     def ses_report(self, path, q):
-        """Symantec Endpoint izvještaj za klijenta (?c=...), pregled HTML ili PDF."""
+        """Symantec Endpoint report for a client (?c=...), HTML preview or PDF."""
         ctl = tenants.control()
         try:
             c = tenants.get_client(ctl, (q.get("c") or [""])[0])
             if c is None:
-                self.send_text(404, "Klijent ne postoji.")
+                self.send_text(404, "Client does not exist.")
                 return
             try:
                 (start, end), _, _ = report_params(q)
             except ValueError:
-                self.send_text(400, "Neispravan datum (DD.MM.GGGG).")
+                self.send_text(400, "Invalid date (DD.MM.YYYY).")
                 return
             pdf = path == "/report.pdf"
             lang = (q.get("lang") or [""])[0] or self.lang()
@@ -519,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, body.encode("utf-8"), "text/html; charset=utf-8")
             return
         if not pdf_path:
-            self.send_text(500, "PDF nije napravljen: " + (report.PDF_ERROR or "nepoznat razlog"))
+            self.send_text(500, "PDF not created: " + (report.PDF_ERROR or "unknown reason"))
             return
         with open(pdf_path, "rb") as fh:
             data = fh.read()
@@ -540,8 +540,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, fh.read(), MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
 
     def do_POST(self):
-        # Zahtjevi koji mijenjaju podatke moraju imati vlastito zaglavlje i JSON: preglednik ih s
-        # tuđe stranice ne može poslati bez CORS preflighta, a on se ovdje ne odobrava (zaštita od CSRF-a).
+        # Requests that change data must carry a custom header and JSON: a browser cannot send them from
+        # another site without a CORS preflight, which is never approved here (CSRF protection).
         if (not self.host_ok() or self.headers.get("X-ESC-Request") != "1"
                 or not (self.headers.get("Content-Type") or "").startswith("application/json")):
             self.send(403, b"Forbidden", "text/plain")
@@ -550,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
             length = min(int(self.headers.get("Content-Length") or 0), 64 * 1024)
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
-            self.send_json({"error": "Neispravan JSON."}, 400)
+            self.send_json({"error": "Invalid JSON."}, 400)
             return
         url = urlparse(self.path)
         ctl = tenants.control()
@@ -575,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json({"error": err}, 400) if err else self.send_json({"ok": True, "mail": pub})
                     elif url.path == "/api/mail/cert":
                         if mailer.cert_public(ctl) and not data.get("replace"):
-                            self.send_json({"error": "Za novi certifikat potvrdite zamjenu."}, 400)
+                            self.send_json({"error": "Confirm the replacement to create a new certificate."}, 400)
                         else:
                             cert = mailer.generate_cert(ctl, self.actor(), data.get("days") or 730)
                             self.send_json({"ok": True, "cert": cert})
@@ -583,14 +583,14 @@ class Handler(BaseHTTPRequestHandler):
                         to = (data.get("to") or "").strip()
                         if to:
                             mailer.test_mail(to)
-                            msg = f"Probna poruka je poslana na {to}."
+                            msg = f"Test message sent to {to}."
                         else:
                             msg = mailer.test_connection()
-                        tenants.audit(ctl, None, "test slanja", msg[:200], self.actor())
+                        tenants.audit(ctl, None, "mail test", msg[:200], self.actor())
                         ctl.commit()
                         self.send_json({"ok": True, "message": msg})
                     else:
-                        self.send_json({"error": "Nepoznata akcija."}, 404)
+                        self.send_json({"error": "Unknown action."}, 404)
                 except (mailer.MailError, secretbox.SecretError) as e:
                     self.send_json({"ok": False, "message": str(e)})
                 return
@@ -601,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path in ("/api/jobs/delete", "/api/jobs/run", "/api/jobs/send"):
                 j = tenants.get_job(ctl, int(data.get("id") or 0))
                 if not j:
-                    self.send_json({"error": "Raspored ne postoji."}, 404)
+                    self.send_json({"error": "Schedule does not exist."}, 404)
                     return
                 if url.path.endswith("delete"):
                     tenants.delete_job(ctl, j["id"], self.actor())
@@ -609,10 +609,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 send = url.path.endswith("send")
                 if send and not json.loads(j["recipients"] or "[]"):
-                    self.send_json({"error": "Raspored nema primatelja."}, 400)
+                    self.send_json({"error": "The schedule has no recipients."}, 400)
                     return
                 status, files = scheduler.run_job(ctl, j, manual=True, send_mail=send)
-                tenants.audit(ctl, j["tenant_id"] or j["client_id"], "ručno slanje" if send else "ručni izvještaj", status[:200], self.actor())
+                tenants.audit(ctl, j["tenant_id"] or j["client_id"], "manual send" if send else "manual report", status[:200], self.actor())
                 ctl.execute("UPDATE report_job SET last_run_at=?, last_status=?, last_files=? WHERE id=?",
                             (int(time.time()), status, json.dumps(files), j["id"]))
                 ctl.commit()
@@ -629,46 +629,46 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"ok": False, "status": 0, "message": str(e)})
                     return
                 if not user or not pw:
-                    self.send_json({"ok": False, "status": 0, "message": "Upišite korisnika i lozinku."})
+                    self.send_json({"ok": False, "status": 0, "message": "Enter the user name and password."})
                     return
                 status, msg = esc_collector.test_connection(user, pw)
-                tenants.audit(ctl, tid or None, "test veze", f"HTTP {status}", self.actor())
+                tenants.audit(ctl, tid or None, "connection test", f"HTTP {status}", self.actor())
                 ctl.commit()
                 self.send_json({"ok": status == 200, "status": status, "message": msg})
                 return
             if t is None:
-                self.send_json({"error": "Klijent ne postoji."}, 404)
+                self.send_json({"error": "Client does not exist."}, 404)
                 return
             if url.path == "/api/tenants/delete":
                 if data.get("confirm") != tid:
-                    self.send_json({"error": "Za brisanje upišite oznaku klijenta."}, 400)
+                    self.send_json({"error": "To delete, type the client ID."}, 400)
                     return
                 if tid in RUNNING:
-                    self.send_json({"error": "Prikupljanje je u tijeku, pokušajte za minutu."}, 409)
+                    self.send_json({"error": "Collection is in progress, try again in a minute."}, 409)
                     return
                 tenants.delete(ctl, tid, report.REPORT_DIR, self.actor())
                 self.send_json({"ok": True})
                 return
             if url.path == "/api/tenants/collect":
                 if tid in RUNNING:
-                    self.send_json({"ok": True, "message": "Prikupljanje već traje."})
+                    self.send_json({"ok": True, "message": "Collection is already running."})
                     return
                 RUNNING[tid] = True
                 reset = data.get("reset_hours")
                 reset = min(float(reset), 168) if reset not in (None, "") else None
-                tenants.audit(ctl, tid, "ručno prikupljanje", f"reset {reset}" if reset else "", self.actor())
+                tenants.audit(ctl, tid, "manual collection", f"reset {reset}" if reset else "", self.actor())
                 ctl.commit()
                 threading.Thread(target=_run_collect, args=(tid, reset), daemon=True).start()
-                self.send_json({"ok": True, "message": "Prikupljanje je pokrenuto."})
+                self.send_json({"ok": True, "message": "Collection started."})
                 return
-            self.send_json({"error": "Nepoznata akcija."}, 404)
+            self.send_json({"error": "Unknown action."}, 404)
         finally:
             ctl.close()
 
 
 class Server(ThreadingHTTPServer):
-    # Na Windowsima SO_REUSEADDR dopušta da dva procesa slušaju isti port, pa bi
-    # stari (zaboravljeni) server i dalje odgovarao. Zato ga isključujemo.
+    # On Windows SO_REUSEADDR lets two processes listen on the same port, so an old
+    # (forgotten) server would keep answering. That is why it is disabled.
     allow_reuse_address = os.name != "nt"
 
 
@@ -677,14 +677,14 @@ def main():
     try:
         srv = Server((HOST, PORT), Handler)
     except OSError:
-        print(f"Port {PORT} je zauzet: sučelje je vjerojatno već pokrenuto u drugom prozoru.")
-        print("Zatvorite taj prozor (ili Ctrl+C u njemu) i pokrenite ponovno.")
-        input("Enter za izlaz...")
+        print(f"Port {PORT} is in use: the console is probably already running in another window.")
+        print("Close that window (or press Ctrl+C in it) and start again.")
+        input("Press Enter to exit...")
         return
     if env("SCHEDULER", "1") != "0":
         scheduler.start_background()
-        print("Zakazani izvještaji: uključeni (dok je ovaj prozor otvoren).")
-    print(f"Sučelje: http://{HOST}:{PORT}  (Ctrl+C za izlaz)")
+        print("Scheduled reports: on (while this window is open).")
+    print(f"Console: http://{HOST}:{PORT}  (Ctrl+C to exit)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

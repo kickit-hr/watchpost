@@ -1,6 +1,6 @@
-"""HTTP API za Symantec Endpoint (SES) i zajedničku stranicu Sve platforme.
+"""HTTP API for Symantec Endpoint (SES) and the shared All platforms page.
 
-server.py prosljeđuje sve putanje /api/ses/* ovamo (handle_get / handle_post).
+server.py forwards all /api/ses/* paths here (handle_get / handle_post).
 """
 import json
 import os
@@ -40,7 +40,7 @@ class SesApi:
     def one(self, sql, args=()):
         return self.con.execute(sql, args).fetchone()[0]
 
-    # ---------- pregled ----------
+    # ---------- overview ----------
     def summary(self):
         s = self.since
         sev = {r["severity_id"]: r["n"] for r in self.rows(
@@ -81,7 +81,7 @@ class SesApi:
                                       WHERE ts>=? GROUP BY 1 ORDER BY 3 DESC LIMIT 10""", (s,)),
                 "features": q("feature_name")}
 
-    # ---------- događaji ----------
+    # ---------- events ----------
     def events(self):
         where, args = ["ts>=?"], [self.since]
         sev = self.p("sev")
@@ -111,12 +111,12 @@ class SesApi:
     def event(self):
         r = self.con.execute("SELECT * FROM ses_event WHERE uuid=?", (self.p("uuid", ""),)).fetchone()
         if not r:
-            return {"error": "Događaj nije pronađen"}
+            return {"error": "Event not found"}
         d = dict(r)
         d["raw"] = json.loads(d["raw"] or "{}")
         return d
 
-    # ---------- incidenti ----------
+    # ---------- incidents ----------
     def incidents(self):
         st = self.p("state", "open")
         where, args = ["1=1"], []
@@ -136,12 +136,12 @@ class SesApi:
     def incident(self):
         r = self.con.execute("SELECT * FROM ses_incident WHERE uid=?", (self.p("uid", ""),)).fetchone()
         if not r:
-            return {"error": "Incident nije pronađen"}
+            return {"error": "Incident not found"}
         d = dict(r)
         d["raw"] = json.loads(d["raw"] or "{}")
         return d
 
-    # ---------- uređaji ----------
+    # ---------- devices ----------
     def devices(self):
         rows = self.rows("""SELECT id, name, os, os_ver, ip, domain, grp, status, online, last_seen, agent_ver, user_name
                             FROM ses_device ORDER BY name""")
@@ -171,7 +171,7 @@ EMPTY = {"rows": [], "events": 0, "devices": 0, "total": 0, "severity": {}, "con
 
 
 def client_of(ctl, q):
-    """Klijent iz ?c=, inače iz ESC tenanta ?t=, inače prvi klijent."""
+    """Client from ?c=, otherwise from the ESC tenant ?t=, otherwise the first client."""
     cid = (q.get("c") or [""])[0]
     if cid and tenants.get_client(ctl, cid):
         return cid
@@ -206,7 +206,7 @@ def clients_payload(ctl):
 
 
 def handle_get(h, path, q, tenant_from):
-    """Vraća True ako je putanja obrađena. h = server.Handler."""
+    """Returns True if the path was handled. h = server.Handler."""
     if path == "/api/clients":
         ctl = tenants.control()
         try:
@@ -228,7 +228,7 @@ def handle_get(h, path, q, tenant_from):
                          "budget_es": ses_collector.budget("es"), "regions": list(ses_collector.REGIONS), "now": int(time.time())})
             return True
         if path not in ROUTES:
-            h.send_json({"error": "Nepoznata akcija."}, 404)
+            h.send_json({"error": "Unknown action."}, 404)
             return True
         st = ses_tenant_from(ctl, q)
     finally:
@@ -253,7 +253,7 @@ def handle_get(h, path, q, tenant_from):
 
 
 def tenant_state(st):
-    """Brojači i napredak prikupljanja iz ses.sqlite tenanta (ne stvara bazu ako je nema)."""
+    """Counters and collection progress from the tenant's ses.sqlite (does not create the database if missing)."""
     path = ses_collector.db_path(st)
     if not os.path.exists(path):
         return {"events": 0, "incidents": 0, "devices": 0, "progress": None}
@@ -262,7 +262,7 @@ def tenant_state(st):
         one = lambda sql, a=(): con.execute(sql, a).fetchone()[0]  # noqa: E731
         prog = json.loads(ses_db.get_state(con, "progress", "null") or "null")
         if prog and prog.get("running") and time.time() - (prog.get("updated") or 0) > 300:
-            prog["running"], prog["stale"] = 0, 1   # proces je prekinut (restart containera)
+            prog["running"], prog["stale"] = 0, 1   # the process was interrupted (container restart)
         return {"events": one("SELECT COUNT(*) FROM ses_event"),
                 "events_24h": one("SELECT COUNT(*) FROM ses_event WHERE received_at>=?", (int(time.time()) - 86400,)),
                 "incidents": one("SELECT COUNT(*) FROM ses_incident"), "devices": one("SELECT COUNT(*) FROM ses_device"),
@@ -291,10 +291,10 @@ def _run(sid, reset_hours):
     try:
         ctl = tenants.control()
         msg = ses_collector.run_one(ctl, sid, reset_hours, force_devices=True)
-        esc_collector.log(f"[{sid}/ses] ručno iz konzole: {msg}")
+        esc_collector.log(f"[{sid}/ses] manual run from console: {msg}")
         ctl.close()
     except Exception as e:  # noqa: BLE001
-        esc_collector.log(f"[{sid}/ses] greška: {e}")
+        esc_collector.log(f"[{sid}/ses] error: {e}")
     finally:
         RUNNING.pop(sid, None)
 
@@ -306,7 +306,7 @@ def handle_post(h, path, data, ctl):
             h.send_json({"error": err}, 400) if err else h.send_json({"ok": True, "client": dict(c)})
         else:
             if data.get("confirm") != data.get("id"):
-                h.send_json({"error": "Za brisanje upišite oznaku klijenta."}, 400)
+                h.send_json({"error": "To delete, type the client ID."}, 400)
                 return True
             err = tenants.delete_client(ctl, str(data.get("id") or ""), h.actor())
             h.send_json({"error": err}, 400) if err else h.send_json({"ok": True})
@@ -325,10 +325,10 @@ def handle_post(h, path, data, ctl):
                 h.send_json({"ok": False, "status": 0, "message": str(e)})
                 return True
         if not cred:
-            h.send_json({"ok": False, "status": 0, "message": "Upišite OAuth Credentials."})
+            h.send_json({"ok": False, "status": 0, "message": "Enter the OAuth Credentials."})
             return True
         status, msg = ses_collector.test_connection(region, cred)
-        tenants.audit(ctl, sid or None, "SES test veze", f"HTTP {status}", h.actor())
+        tenants.audit(ctl, sid or None, "SES connection test", f"HTTP {status}", h.actor())
         ctl.commit()
         h.send_json({"ok": status == 200, "status": status, "message": msg})
         return True
@@ -340,29 +340,29 @@ def handle_post(h, path, data, ctl):
         h.send_json({"error": err}, 400) if err else h.send_json({"ok": True, "config": ses_collector.public(c)})
         return True
     if st is None:
-        h.send_json({"error": "SES tenant ne postoji."}, 404)
+        h.send_json({"error": "SES tenant does not exist."}, 404)
         return True
     if path == "/api/ses/delete":
         if data.get("confirm") != sid:
-            h.send_json({"error": "Za brisanje upišite oznaku tenanta."}, 400)
+            h.send_json({"error": "To delete, type the tenant ID."}, 400)
             return True
         if sid in RUNNING:
-            h.send_json({"error": "Prikupljanje je u tijeku, pokušajte za minutu."}, 409)
+            h.send_json({"error": "Collection is in progress, try again in a minute."}, 409)
             return True
         ses_collector.delete_config(ctl, sid, h.actor())
         h.send_json({"ok": True})
         return True
     if path == "/api/ses/collect":
         if sid in RUNNING:
-            h.send_json({"ok": True, "message": "Prikupljanje već traje."})
+            h.send_json({"ok": True, "message": "Collection is already running."})
             return True
         RUNNING[sid] = True
         reset = data.get("reset_hours")
         reset = min(float(reset), 720) if reset not in (None, "") else None
-        tenants.audit(ctl, sid, "SES ručno prikupljanje", f"reset {reset}" if reset else "", h.actor())
+        tenants.audit(ctl, sid, "SES manual collection", f"reset {reset}" if reset else "", h.actor())
         ctl.commit()
         threading.Thread(target=_run, args=(sid, reset), daemon=True).start()
-        h.send_json({"ok": True, "message": "Prikupljanje je pokrenuto."})
+        h.send_json({"ok": True, "message": "Collection started."})
         return True
-    h.send_json({"error": "Nepoznata akcija."}, 404)
+    h.send_json({"error": "Unknown action."}, 404)
     return True

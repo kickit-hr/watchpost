@@ -1,12 +1,12 @@
-"""Tjedni izvještaj za Symantec Endpoint Security (SES), po klijentu (svi SES tenanti klijenta zajedno).
+"""Weekly report for Symantec Endpoint Security (SES), per client (all of the client's SES tenants together).
 
-    python ses_report.py --client acme                 # zadnjih 7 punih dana -> reports\\acme\\
+    python ses_report.py --client acme                 # last 7 full days -> reports\\acme\\
     python ses_report.py --client acme --pdf --lang hr
     python ses_report.py --client acme --from 23.11.2026 --to 29.11.2026
 
-Izgled i pomoćne funkcije dijeli s report.py (ESC izvještaj): isti predložak (branding.py), tablični HTML za Outlook, PDF A4.
-Brojke dolaze iz lokalnih baza ses.sqlite (ses_db) i tablice ses_device (stanje uređaja u trenutku generiranja).
-NAPOMENA: preslikavanje disposition_id (blokirano/dopušteno) prema ICD shemi još nije potvrđeno na stvarnim podacima.
+Shares layout and helpers with report.py (ESC report): same template (branding.py), table-based HTML for Outlook, A4 PDF.
+Figures come from the local ses.sqlite databases (ses_db) and the ses_device table (device state at generation time).
+NOTE: the disposition_id mapping (blocked/allowed) per the ICD schema is not yet confirmed on real data.
 """
 import argparse
 import json
@@ -124,10 +124,10 @@ def _v(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
 
 
-# ---------------- podaci ----------------
+# ---------------- data ----------------
 
 def build(ctl, client_id, start, end, ses_ids=None, now=None):
-    """Zbraja sve SES tenante klijenta (ili samo ses_ids). Vraća rječnik za render_html."""
+    """Sums all of the client's SES tenants (or only ses_ids). Returns a dict for render_html."""
     now = now or int(time.time())
     sts = [s for s in ses_collector.list_for_client(ctl, client_id) if not ses_ids or s["id"] in ses_ids]
     d = {"start": start, "end": end, "generated": now, "tenants": [s["name"] or s["id"] for s in sts],
@@ -213,7 +213,7 @@ def _h(text):
 
 
 def _bars(items, total, color_of):
-    """items: [(oznaka, n, ključ_boje)] -> vodoravni stupci (Outlook-safe tablice)."""
+    """items: [(label, n, colour_key)] -> horizontal bars (Outlook-safe tables)."""
     out = []
     mx = max((n for _, n, _ in items), default=0) or 1
     for lbl, n, k in items:
@@ -371,7 +371,7 @@ def render_html(d, client_name, logo_src=None, lang="en"):
 
 
 def generate(ctl, client, start, end, pdf=False, logo_src=None, ses_ids=None, html_file=True, lang="en"):
-    """client = redak iz tablice client. Vraća (podaci, html, putanja_html_ili_None, putanja_pdf_ili_None)."""
+    """client = row from the client table. Returns (data, html, html_path_or_None, pdf_path_or_None)."""
     lang = norm_lang(lang)
     d = build(ctl, client["id"], start, end, ses_ids)
     body = render_html(d, client["name"], logo_src if logo_src is not None else report.logo_data_uri(report.load_cfg()), lang)
@@ -394,11 +394,11 @@ def subject_for(client_name, d, lang="en"):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Symantec Endpoint Security izvještaj")
-    ap.add_argument("--client", required=True, help="oznaka klijenta")
+    ap = argparse.ArgumentParser(description="Symantec Endpoint Security report")
+    ap.add_argument("--client", required=True, help="client ID")
     ap.add_argument("--days", type=int, default=7)
-    ap.add_argument("--from", dest="date_from", help="početak, DD.MM.GGGG")
-    ap.add_argument("--to", dest="date_to", help="kraj (uključivo), DD.MM.GGGG")
+    ap.add_argument("--from", dest="date_from", help="start, DD.MM.YYYY")
+    ap.add_argument("--to", dest="date_to", help="end (inclusive), DD.MM.YYYY")
     ap.add_argument("--pdf", action="store_true")
     ap.add_argument("--lang", choices=report.LANGS, default="en")
     args = ap.parse_args()
@@ -406,9 +406,9 @@ def main():
     ctl = tenants.control()
     c = tenants.get_client(ctl, args.client)
     if not c:
-        raise SystemExit(f"Klijent '{args.client}' ne postoji.")
+        raise SystemExit(f"Client '{args.client}' does not exist.")
     d, _, html_path, pdf_path = generate(ctl, c, start, end, args.pdf, lang=args.lang)
-    print(f"Izvještaj {fmt_d(start)} – {fmt_d(end - 1)}: {fmt_n(d['det'])} detekcija, {fmt_n(len(d['devices']))} uređaja")
+    print(f"Report {fmt_d(start)} – {fmt_d(end - 1)}: {fmt_n(d['det'])} detections, {fmt_n(len(d['devices']))} devices")
     print(f"HTML: {html_path}")
     if pdf_path:
         print(f"PDF:  {pdf_path}")

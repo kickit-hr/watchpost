@@ -1,21 +1,21 @@
-"""Slanje e-maila (izvještaji): SMTP ili Microsoft 365 (Graph, Entra enterprise app s certifikatom).
+"""Sending e-mail (reports): SMTP or Microsoft 365 (Graph, Entra enterprise app with a certificate).
 
-Postavke su ZAJEDNIČKE za cijelu aplikaciju (svi klijenti, sučelje i worker) i uređuju se u konzoli:
-Postavke > Slanje maila. Spremaju se u control.sqlite (tablica app_setting):
+Settings are SHARED by the whole application (all clients, web UI and worker) and are edited in the console:
+Settings > Outgoing mail. They are stored in control.sqlite (table app_setting):
   - "mail":      {"provider": "none|smtp|m365", "enabled", "sender", "sender_name",
                   "smtp": {"host", "port", "security": "starttls|ssl|none", "username", "password_enc", "tls_verify"},
                   "m365": {"tenant_id", "client_id"}}
-  - "mail_cert": {"cert_pem", "key_enc", "thumbprint", "not_after", "created_at"}  (certifikat generiran u sučelju)
-Tajne (SMTP lozinka, privatni ključ) su šifrirane AES-GCM glavnim ključem (secretbox.py), nikad se ne vraćaju u sučelje.
+  - "mail_cert": {"cert_pem", "key_enc", "thumbprint", "not_after", "created_at"}  (certificate generated in the UI)
+Secrets (SMTP password, private key) are encrypted with AES-GCM under the master key (secretbox.py) and never returned to the UI.
 
-Dok postavke nisu spremljene u konzoli, vrijedi stari način: config.json "mail" ili GRAPH_TENANT_ID / GRAPH_CLIENT_ID /
-GRAPH_SENDER / WATCHPOST_MAIL_ENABLED i certifikat iz datoteka (WATCHPOST_GRAPH_KEY/WATCHPOST_GRAPH_CERT, /run/secrets/graph_mailer.*,
-<DATA_DIR>/graph/). Certifikat generiran u konzoli ima prednost pred datotekama.
-Dok "enabled" nije uključen, zakazani izvještaji se NE šalju ("Pošalji sada" radi ručno).
+Until settings are saved in the console, the legacy method applies: config.json "mail" or GRAPH_TENANT_ID / GRAPH_CLIENT_ID /
+GRAPH_SENDER / WATCHPOST_MAIL_ENABLED and a certificate from files (WATCHPOST_GRAPH_KEY/WATCHPOST_GRAPH_CERT, /run/secrets/graph_mailer.*,
+<DATA_DIR>/graph/). A certificate generated in the console takes precedence over files.
+Until "enabled" is on, scheduled reports are NOT sent ("Send now" works manually).
 
-    python mailer.py                           # stanje
-    python mailer.py --test-token              # samo provjera veze (ništa ne šalje)
-    python mailer.py --test-mail ime@primjer.hr # probna poruka
+    python mailer.py                           # status
+    python mailer.py --test-token              # connection check only (sends nothing)
+    python mailer.py --test-mail name@example.com # test message
 """
 import argparse
 import base64
@@ -42,7 +42,7 @@ from wpenv import env
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 GRAPH = "https://graph.microsoft.com/v1.0"
 LOCAL_DIR = os.path.join(esc_db.DATA_DIR, "graph")
-MAX_ATTACH = 3 * 1024 * 1024  # Graph sendMail: privitci do ~3 MB u jednom zahtjevu
+MAX_ATTACH = 3 * 1024 * 1024  # Graph sendMail: attachments up to ~3 MB in a single request
 PROVIDERS = ("none", "smtp", "m365")
 SECURITY = ("starttls", "ssl", "none")
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
@@ -57,7 +57,7 @@ class MailError(Exception):
     pass
 
 
-# ---------------- spremanje postavki ----------------
+# ---------------- settings storage ----------------
 
 def _con():
     import tenants
@@ -125,13 +125,13 @@ def _cert_info(pem):
     from cryptography.hazmat.primitives import serialization
     cert = x509.load_pem_x509_certificate(pem)
     der = cert.public_bytes(serialization.Encoding.DER)
-    return {"thumbprint": hashlib.sha1(der).hexdigest().upper(),  # noqa: S324 (Entra prikazuje SHA-1 otisak)
+    return {"thumbprint": hashlib.sha1(der).hexdigest().upper(),  # noqa: S324 (Entra shows the SHA-1 thumbprint)
             "not_after": int(cert.not_valid_after_utc.timestamp()),
             "subject": cert.subject.rfc4514_string()}
 
 
 def _load_cert(con=None):
-    """Vraća (cert_pem_bytes, key_pem_bytes, izvor) ili (None, None, None)."""
+    """Returns (cert_pem_bytes, key_pem_bytes, source) or (None, None, None)."""
     import secretbox
     c = _get("mail_cert", con)
     if c and c.get("cert_pem") and c.get("key_enc"):
@@ -189,7 +189,7 @@ def status(con=None):
 
 
 def public(con=None):
-    """Postavke za sučelje, bez tajni."""
+    """Settings for the UI, without secrets."""
     s = settings(con)
     smtp = dict(s.get("smtp") or {})
     has_pw = bool(smtp.pop("password_enc", None))
@@ -203,17 +203,17 @@ def public(con=None):
             "cert": cert_public(con), "configured": _configured(s, con)}
 
 
-def save(con, data, actor="lokalno"):
-    """Sprema postavke iz sučelja. Vraća (public, greška)."""
+def save(con, data, actor="local"):
+    """Saves settings from the UI. Returns (public, error)."""
     import secretbox
     import tenants
     old = settings(con)
     provider = data.get("provider") or "none"
     if provider not in PROVIDERS:
-        return None, "Nepoznat način slanja."
+        return None, "Unknown sending method."
     sender = (data.get("sender") or "").strip()
     if provider != "none" and not EMAIL_RE.match(sender):
-        return None, "Upišite ispravnu adresu pošiljatelja."
+        return None, "Enter a valid sender address."
     sender_name = (data.get("sender_name") or "").strip()[:100]
     d_smtp, d_m = data.get("smtp") or {}, data.get("m365") or {}
     smtp = {"host": (d_smtp.get("host") or "").strip(), "security": d_smtp.get("security") or "starttls",
@@ -221,11 +221,11 @@ def save(con, data, actor="lokalno"):
     try:
         smtp["port"] = int(d_smtp.get("port") or {"ssl": 465, "none": 25}.get(smtp["security"], 587))
     except (TypeError, ValueError):
-        return None, "Port mora biti broj."
+        return None, "The port must be a number."
     if smtp["security"] not in SECURITY or not 1 <= smtp["port"] <= 65535:
-        return None, "Neispravna SMTP sigurnost ili port."
+        return None, "Invalid SMTP security or port."
     if smtp["host"] and not HOST_RE.match(smtp["host"]):
-        return None, "Neispravan SMTP poslužitelj."
+        return None, "Invalid SMTP server."
     pw_old = None if old.get("legacy") else (old.get("smtp") or {}).get("password_enc")
     if d_smtp.get("password"):
         smtp["password_enc"] = secretbox.encrypt(d_smtp["password"], AAD_SMTP)
@@ -233,20 +233,20 @@ def save(con, data, actor="lokalno"):
         smtp["password_enc"] = pw_old
     m365 = {"tenant_id": (d_m.get("tenant_id") or "").strip(), "client_id": (d_m.get("client_id") or "").strip()}
     if provider == "smtp" and not smtp["host"]:
-        return None, "Upišite SMTP poslužitelj."
+        return None, "Enter the SMTP server."
     if provider == "m365" and not (GUID_RE.match(m365["tenant_id"]) and GUID_RE.match(m365["client_id"])):
-        return None, "Tenant ID i Client ID moraju biti GUID (iz Entra app registracije)."
+        return None, "Tenant ID and Client ID must be GUIDs (from the Entra app registration)."
     enabled = bool(data.get("enabled")) and provider != "none"
     _put(con, "mail", {"provider": provider, "enabled": enabled, "sender": sender, "sender_name": sender_name,
                        "smtp": smtp, "m365": m365}, actor)
-    tenants.audit(con, None, "postavke slanja", f"{provider}, automatsko slanje {'uključeno' if enabled else 'isključeno'}",
+    tenants.audit(con, None, "mail settings", f"{provider}, automatic sending {'on' if enabled else 'off'}",
                   actor)
     con.commit()
     return public(con), None
 
 
-def generate_cert(con, actor="lokalno", days=730):
-    """Novi RSA 3072 certifikat za Entra app. Privatni ključ ostaje šifriran u bazi; .cer se uploada u Entru."""
+def generate_cert(con, actor="local", days=730):
+    """New RSA 3072 certificate for the Entra app. The private key stays encrypted in the database; the .cer is uploaded to Entra."""
     from datetime import datetime, timedelta, timezone
 
     from cryptography import x509
@@ -269,7 +269,7 @@ def generate_cert(con, actor="lokalno", days=730):
     info = _cert_info(pem)
     _put(con, "mail_cert", {"cert_pem": pem.decode(), "key_enc": secretbox.encrypt(key_pem, AAD_CERT),
                             "created_at": int(time.time()), **info}, actor)
-    tenants.audit(con, None, "novi certifikat za slanje", f"otisak {info['thumbprint']}", actor)
+    tenants.audit(con, None, "new mail certificate", f"thumbprint {info['thumbprint']}", actor)
     con.commit()
     return cert_public(con)
 
@@ -287,15 +287,15 @@ def get_token(s=None):
     s = s or settings()
     m = s.get("m365") or {}
     if not m.get("tenant_id") or not m.get("client_id"):
-        raise MailError("Nedostaju Tenant ID i Client ID (Postavke > Slanje maila).")
+        raise MailError("Tenant ID and Client ID are missing (Settings > Outgoing mail).")
     cp, kp, _ = _load_cert()
     if not cp:
-        raise MailError("Nema certifikata: generirajte ga u Postavke > Slanje maila.")
+        raise MailError("No certificate: generate one in Settings > Outgoing mail.")
     cert = x509.load_pem_x509_certificate(cp)
     key = serialization.load_pem_private_key(kp, password=None)
     der = cert.public_bytes(serialization.Encoding.DER)
     token_url = f"https://login.microsoftonline.com/{m['tenant_id']}/oauth2/v2.0/token"
-    header = {"alg": "RS256", "typ": "JWT", "x5t": _b64u(hashlib.sha1(der).digest()),  # noqa: S324 (zahtjev Entre)
+    header = {"alg": "RS256", "typ": "JWT", "x5t": _b64u(hashlib.sha1(der).digest()),  # noqa: S324 (required by Entra)
               "x5t#S256": _b64u(hashlib.sha256(der).digest())}
     now = int(time.time())
     claims = {"aud": token_url, "iss": m["client_id"], "sub": m["client_id"], "jti": str(uuid.uuid4()),
@@ -315,13 +315,13 @@ def get_token(s=None):
             body = json.loads(body).get("error_description", body)
         except ValueError:
             pass
-        raise MailError(f"Token nije dobiven (HTTP {e.code}): {body[:400]}") from e
+        raise MailError(f"Token not obtained (HTTP {e.code}): {body[:400]}") from e
     except urllib.error.URLError as e:
-        raise MailError(f"login.microsoftonline.com nije dostupan: {e.reason}") from e
+        raise MailError(f"login.microsoftonline.com is unreachable: {e.reason}") from e
 
 
 def _inline_images(html_body):
-    """data: slike (logo) -> (html s cid:, [(cid, subtype, bytes)]). Outlook često blokira data: URI."""
+    """data: images (logo) -> (html with cid:, [(cid, subtype, bytes)]). Outlook often blocks data: URIs."""
     imgs = []
 
     def _cid(m):
@@ -338,7 +338,7 @@ def _send_graph(s, recipients, subject, html_body, attachments, token=None):
             "contentId": cid} for cid, sub, b in imgs]
     for p in attachments:
         if os.path.getsize(p) > MAX_ATTACH:
-            raise MailError(f"Privitak {os.path.basename(p)} je veći od 3 MB.")
+            raise MailError(f"Attachment {os.path.basename(p)} is larger than 3 MB.")
         with open(p, "rb") as fh:
             att.append({"@odata.type": "#microsoft.graph.fileAttachment", "name": os.path.basename(p),
                         "contentType": mimetypes.guess_type(p)[0] or "application/octet-stream",
@@ -355,9 +355,9 @@ def _send_graph(s, recipients, subject, html_body, attachments, token=None):
         with urllib.request.urlopen(req, timeout=120) as resp:
             return resp.status
     except urllib.error.HTTPError as e:
-        hint = {401: "token odbijen", 403: "nema prava slanja za ovaj sandučić (RBAC for Applications)",
-                404: "sandučić pošiljatelja ne postoji"}.get(e.code, "")
-        raise MailError(f"Slanje nije uspjelo (HTTP {e.code}) {hint}: {e.read().decode(errors='replace')[:300]}") from e
+        hint = {401: "token rejected", 403: "no send permission for this mailbox (RBAC for Applications)",
+                404: "sender mailbox does not exist"}.get(e.code, "")
+        raise MailError(f"Sending failed (HTTP {e.code}) {hint}: {e.read().decode(errors='replace')[:300]}") from e
 
 
 # ---------------- SMTP ----------------
@@ -367,7 +367,7 @@ def _smtp_connect(s):
     c = s.get("smtp") or {}
     host, port, sec = c.get("host"), int(c.get("port") or 587), c.get("security") or "starttls"
     if not host:
-        raise MailError("SMTP poslužitelj nije upisan.")
+        raise MailError("The SMTP server is not set.")
     ctx = ssl.create_default_context()
     if c.get("tls_verify") is False:
         ctx.check_hostname = False
@@ -383,13 +383,13 @@ def _smtp_connect(s):
                 srv.ehlo()
         if c.get("username"):
             if not c.get("password_enc"):
-                raise MailError("Upisano je korisničko ime, ali nema spremljene lozinke.")
+                raise MailError("A username is set but no password is stored.")
             srv.login(c["username"], secretbox.decrypt(c["password_enc"], AAD_SMTP))
         return srv
     except smtplib.SMTPAuthenticationError as e:
-        raise MailError(f"SMTP prijava odbijena ({e.smtp_code}): {e.smtp_error.decode(errors='replace')[:200]}") from e
+        raise MailError(f"SMTP login rejected ({e.smtp_code}): {e.smtp_error.decode(errors='replace')[:200]}") from e
     except (smtplib.SMTPException, OSError) as e:
-        raise MailError(f"SMTP veza prema {host}:{port} nije uspjela: {e}") from e
+        raise MailError(f"SMTP connection to {host}:{port} failed: {e}") from e
 
 
 def build_smtp_message(s, recipients, subject, html_body, attachments=()):
@@ -400,7 +400,7 @@ def build_smtp_message(s, recipients, subject, html_body, attachments=()):
     msg["To"] = ", ".join(recipients)
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=s["sender"].split("@")[-1])
-    msg.set_content("Ova poruka je u HTML obliku. / This message is in HTML format.")
+    msg.set_content("This message is in HTML format.")
     msg.add_alternative(html_body, subtype="html")
     html_part = msg.get_payload()[-1]
     for cid, sub, b in imgs:
@@ -418,32 +418,32 @@ def _send_smtp(s, recipients, subject, html_body, attachments):
     try:
         refused = srv.send_message(msg)
     except smtplib.SMTPException as e:
-        raise MailError(f"SMTP slanje nije uspjelo: {e}") from e
+        raise MailError(f"SMTP sending failed: {e}") from e
     finally:
         try:
             srv.quit()
         except Exception:  # noqa: BLE001
             pass
     if refused:
-        raise MailError(f"Poslužitelj je odbio primatelje: {', '.join(refused)}")
+        raise MailError(f"The server rejected the recipients: {', '.join(refused)}")
     return 250
 
 
-# ---------------- zajedničko ----------------
+# ---------------- common ----------------
 
 def send(recipients, subject, html_body, attachments=(), token=None):
-    """attachments: putanje do datoteka (PDF). Vraća status (202 Graph / 250 SMTP)."""
+    """attachments: file paths (PDF). Returns the status (202 Graph / 250 SMTP)."""
     s = settings()
     p = s.get("provider")
     if p == "smtp":
         return _send_smtp(s, recipients, subject, html_body, attachments)
     if p == "m365":
         return _send_graph(s, recipients, subject, html_body, attachments, token)
-    raise MailError("Slanje maila nije podešeno (Postavke > Slanje maila).")
+    raise MailError("Outgoing mail is not configured (Settings > Outgoing mail).")
 
 
 def test_connection():
-    """Provjera bez slanja: SMTP prijava ili dohvat Graph tokena. Vraća poruku."""
+    """Check without sending: SMTP login or Graph token request. Returns a message."""
     s = settings()
     p = s.get("provider")
     if p == "smtp":
@@ -453,22 +453,21 @@ def test_connection():
         finally:
             srv.quit()
         c = s["smtp"]
-        return f"SMTP veza prema {c['host']}:{c.get('port')} radi" + (" (prijava uspjela)." if c.get("username") else ".")
+        return f"SMTP connection to {c['host']}:{c.get('port')} works" + (" (login succeeded)." if c.get("username") else ".")
     if p == "m365":
         get_token(s)
-        return "Token je dobiven: certifikat i app registracija su u redu. Ništa nije poslano."
-    raise MailError("Odaberite način slanja i spremite postavke.")
+        return "Token obtained: the certificate and app registration are fine. Nothing was sent."
+    raise MailError("Choose a sending method and save the settings.")
 
 
 def test_mail(to):
     if not EMAIL_RE.match(to or ""):
-        raise MailError("Upišite ispravnu adresu za probnu poruku.")
+        raise MailError("Enter a valid address for the test message.")
     import report
     logo = report.logo_data_uri(report.load_cfg())
     s = settings()
     how = {"smtp": "SMTP", "m365": "Microsoft 365 (Graph)"}.get(s.get("provider"), "")
     body = (f'<p><img src="{logo}" alt="Watchpost" height="40"></p>' if logo else "") + \
-        f"<p>Probna poruka iz ESC analitike: slanje preko {how} radi.</p>" \
         f"<p>Test message from Watchpost: sending via {how} works.</p><p>{branding.footer()}</p>"
     return send([to], "[TEST] Watchpost – test message", body)
 
@@ -481,16 +480,16 @@ def subject_for(tenant_name, d, lang="en"):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Slanje e-maila (SMTP / Microsoft 365)")
-    ap.add_argument("--test-token", action="store_true", help="provjera veze bez slanja")
-    ap.add_argument("--test-mail", metavar="ADRESA")
+    ap = argparse.ArgumentParser(description="Send e-mail (SMTP / Microsoft 365)")
+    ap.add_argument("--test-token", action="store_true", help="connection check without sending")
+    ap.add_argument("--test-mail", metavar="ADDRESS")
     args = ap.parse_args()
     try:
         if args.test_token:
             print(test_connection())
         elif args.test_mail:
             st = test_mail(args.test_mail)
-            print(f"Poslano na {args.test_mail} s {settings()['sender']} (status {st}).")
+            print(f"Sent to {args.test_mail} from {settings()['sender']} (status {st}).")
         else:
             print(json.dumps(public(), ensure_ascii=False, indent=2))
     except MailError as e:

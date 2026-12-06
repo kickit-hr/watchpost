@@ -1,11 +1,11 @@
-// Kartica Izvještaj: vrsta izvještaja Email Security (po ESC tenantu) ili Symantec Endpoint (po klijentu, svi SES tenanti).
-// Učitava se NAKON platforms.js. Koristi globalne funkcije iz index.html (loadReport, reportForm, reportQuery, editJob,
-// resetReportForm, show, loaders, t, esc, TEN, TENANTS) i window.CUR_CLIENT / window.CLIENT_NAME iz platforms.js.
+// Reports tab: report type Email Security (per ESC tenant) or Symantec Endpoint (per client, all SES tenants).
+// Loaded AFTER platforms.js. Uses global functions from index.html (loadReport, reportForm, reportQuery, editJob,
+// resetReportForm, show, loaders, t, esc, TEN, TENANTS) and window.CUR_CLIENT / window.CLIENT_NAME from platforms.js.
 (() => {
-Object.assign(EN, {
-  "Vrsta izvještaja": "Report type", "Email Security": "Email Security", "Symantec Endpoint": "Symantec Endpoint",
-  "Endpoint": "Endpoint", "Email": "Email", "svi Symantec Endpoint tenanti klijenta": "all Symantec Endpoint tenants of the client",
-  "Klijent nema Email Security tenant.": "The client has no Email Security tenant.",
+Object.assign(HR, {
+  "Report type": "Vrsta izvještaja",
+  "all Symantec Endpoint tenants of the client": "svi Symantec Endpoint tenanti klijenta",
+  "The client has no Email Security tenant.": "Klijent nema Email Security tenant."
 });
 let SES_CLIENTS = new Set(), JOBS = [];
 const client = () => window.CUR_CLIENT || "";
@@ -16,7 +16,7 @@ async function refreshSesClients() {
     SES_CLIENTS = new Set((d.tenants || []).map(x => x.client_id)); } catch {}
 }
 
-// polje "Vrsta izvještaja" na vrhu forme
+// "Report type" field at the top of the form
 const form = $("#rForm"), first = form.querySelector("label");
 const kLbl = document.createElement("label"), kRow = document.createElement("div");
 kLbl.id = "rKindLbl"; kRow.className = "row"; kRow.id = "rKindRow";
@@ -26,12 +26,12 @@ const kindSel = $("#rKind");
 const kind = () => kindSel.value === "ses" ? "ses" : "esc";
 const domRows = () => ["rIn", "rOut"].flatMap(id => { const box = document.getElementById(id).parentElement; return [box, box.previousElementSibling]; });
 function applyKind() {
-  kLbl.textContent = t("Vrsta izvještaja");
+  kLbl.textContent = t("Report type");
   kindSel.options[0].text = t("Email Security"); kindSel.options[1].text = t("Symantec Endpoint");
   kindSel.options[0].disabled = !hasEscC(); kindSel.options[1].disabled = !hasSesC();
   if (kind() === "esc" && !hasEscC() && hasSesC()) kindSel.value = "ses";
   if (kind() === "ses" && !hasSesC() && hasEscC()) kindSel.value = "esc";
-  const both = hasEscC() && hasSesC();  // style.display: .row u formi ima vlastiti display koji nadjačava .hidden
+  const both = hasEscC() && hasSesC();  // style.display: .row in the form has its own display that overrides .hidden
   kRow.style.display = both ? "" : "none"; kLbl.style.display = both ? "" : "none";
   domRows().forEach(el => { if (el) el.style.display = kind() === "ses" ? "none" : ""; });
   const name = kind() === "ses" ? (window.CLIENT_NAME || {})[client()] : ($("#tenant").selectedOptions[0] || {}).text;
@@ -39,7 +39,7 @@ function applyKind() {
 }
 kindSel.onchange = applyKind;
 
-// /api/jobs uvijek dobiva klijenta; bez ESC tenanta nema popisa domena; odgovor se pamti za oznake u tablici
+// /api/jobs always gets the client; without an ESC tenant there is no domain list; the response is kept for table labels
 const _fetch = window.fetch;
 window.fetch = async (url, opts) => {
   if (typeof url === "string" && url.startsWith("/api/jobs?")) {
@@ -71,7 +71,7 @@ loadReport = async () => {
     if (!j || td.dataset.k) return; td.dataset.k = "1";
     const ses = j.kind === "ses";
     td.insertAdjacentHTML("afterbegin", `<span class="tag kind ${ses ? "ses" : "esc"}" style="display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;color:#fff;background:${ses ? "#156082" : "#005B94"}">${esc(t(ses ? "Endpoint" : "Email"))}</span> `);
-    if (ses) { const m = td.querySelector(".muted"); if (m) m.textContent = t("svi Symantec Endpoint tenanti klijenta"); }
+    if (ses) { const m = td.querySelector(".muted"); if (m) m.textContent = t("all Symantec Endpoint tenants of the client"); }
   });
 };
 const _editJob = editJob;
@@ -79,7 +79,7 @@ editJob = j => { kindSel.value = j.kind === "ses" ? "ses" : "esc"; applyKind(); 
 const _reset = resetReportForm;
 resetReportForm = () => { _reset(); kindSel.value = hasEscC() ? "esc" : "ses"; applyKind(); };
 
-// kartica Izvještaj otvara se i klijentu koji ima samo Symantec Endpoint
+// the Reports tab also opens for a client that only has Symantec Endpoint
 loaders.report = () => loadReport();
 const _show = show;
 show = v => {

@@ -1,13 +1,13 @@
-"""Čišćenje low-level SES događaja (EDR telemetrija, rutinska reputacija) iz postojećih baza.
+"""Removes low-level SES events (EDR telemetry, routine reputation lookups) from existing databases.
 
-Pravilo je isto kao filtar u kolektoru (ses_db.NOISE_SQL): briše se samo Info/Warning bez prijetnje.
+Same rule as the collector filter (ses_db.NOISE_SQL): only Info/Warning events without a threat are deleted.
 
-    python ses_prune.py                    # suho: brojke po vrsti/značajki/ozbiljnosti i koliko bi se obrisalo
-    python ses_prune.py --apply            # briše (u serijama) i radi VACUUM
+    python ses_prune.py                    # dry run: counts per type/feature/severity and how much would be deleted
+    python ses_prune.py --apply            # deletes (in batches) and runs VACUUM
     python ses_prune.py --apply --no-vacuum
-    python ses_prune.py --tenant acme    # samo jedan SES tenant
+    python ses_prune.py --tenant acme      # one SES tenant only
 
-Prije --apply napraviti backup deploy/data  i zaustaviti worker (VACUUM zaključava bazu).
+Before --apply, back up the data directory and stop the worker (VACUUM locks the database).
 """
 import argparse
 import os
@@ -22,8 +22,8 @@ BATCH = 50000
 def report(con):
     total = con.execute("SELECT COUNT(*) FROM ses_event").fetchone()[0]
     noise = con.execute(f"SELECT COUNT(*) FROM ses_event WHERE {ses_db.NOISE_SQL}").fetchone()[0]
-    print(f"  ukupno: {total:,}   za brisanje: {noise:,} ({noise / total * 100 if total else 0:.1f} %)   ostaje: {total - noise:,}")
-    print("  type_id  značajka                  ozbiljnost  broj       briše se")
+    print(f"  total: {total:,}   to delete: {noise:,} ({noise / total * 100 if total else 0:.1f} %)   kept: {total - noise:,}")
+    print("  type_id  feature                   severity    count      deleted")
     for r in con.execute(f"""SELECT type_id, COALESCE(feature_name,'-') f, COALESCE(severity_id,0) s, COUNT(*) n,
                                     SUM(CASE WHEN {ses_db.NOISE_SQL} THEN 1 ELSE 0 END) d
                              FROM ses_event GROUP BY 1,2,3 ORDER BY 4 DESC"""):
@@ -37,7 +37,7 @@ def prune(con, vacuum=True):
         n = con.execute(f"DELETE FROM ses_event WHERE rowid IN (SELECT rowid FROM ses_event WHERE {ses_db.NOISE_SQL} LIMIT {BATCH})").rowcount
         con.commit()
         gone += n
-        print(f"  obrisano {gone:,}", flush=True)
+        print(f"  deleted {gone:,}", flush=True)
         if n < BATCH:
             break
     if vacuum:
@@ -66,11 +66,11 @@ def main():
         try:
             if report(con) and a.apply:
                 prune(con, not a.no_vacuum)
-                print(f"  nova veličina: {os.path.getsize(path) / 1e6:,.0f} MB")
+                print(f"  new size: {os.path.getsize(path) / 1e6:,.0f} MB")
         finally:
             con.close()
     if not a.apply:
-        print("\nSuho pokretanje, ništa nije obrisano. Za brisanje: --apply")
+        print("\nDry run, nothing deleted. To delete: --apply")
 
 
 if __name__ == "__main__":

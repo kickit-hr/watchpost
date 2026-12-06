@@ -1,4 +1,4 @@
-/* Lijeva bočna traka s platformama (Email Security.cloud, Symantec Endpoint, CBX) i SES stranice. */
+/* Left sidebar with platforms (Email Security.cloud, Symantec Endpoint, CBX) and the SES pages. */
 :root { --side: #0a1f33; --side-w: 232px; --c-ses: #e8710a; --c-esc: #005B94; --c-cbx: #8c959f;
         --sev-crit: #d1242f; --sev-major: #e8710a; --sev-minor: #c9a400; --sev-info: #8c959f; }
 .app { display: flex; min-height: 100vh; }
