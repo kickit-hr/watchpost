@@ -32,7 +32,7 @@ REPORT_DIR = env("REPORT_DIR") or os.path.join(BASE_DIR, "reports")
 # Neutral Watchpost palette; "primary" is replaced per organisation from branding.py.
 C = {"primary": "#1E293B", "dark": "#0F172A", "accent": "#475569", "orange": "#D97706", "green": "#196B24",
      "light": "#E8E8E8", "ink": "#1F2933", "muted": "#5F6B7A"}
-FONT = "'Opinion Pro Cn Lt','Arial Narrow',Arial,Helvetica,sans-serif"
+FONT = "'Arial Narrow','Liberation Sans Narrow',Arial,Helvetica,sans-serif"
 CAT_COLOR = {"Malware": "#B42318", "Phishing/BEC": C["orange"], "Spam": "#B08800", "Policy": "#6941C6",
              "Other": C["muted"], "Clean": C["green"]}
 BLOCK_WORDS = ("block", "quarantin", "reject", "delete", "drop", "isolat", "redirect", "bounce")

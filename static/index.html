@@ -53,6 +53,15 @@
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
   .toolbar input { min-width: 200px; flex: 1 1 200px; max-width: 320px; }
   .toolbar .count { margin-left: auto; color: var(--muted); }
+  .logo-prev { width: 180px; height: 64px; border: 1px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; }
+  .logo-prev img { max-width: 160px; max-height: 44px; }
+  .o-prev { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; background: #fff; }
+  .o-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
+  .o-head img { height: 32px; width: auto; display: block; }
+  .o-head .o-name { font-weight: 700; font-size: 18px; }
+  .o-title { font-size: 13px; color: var(--muted); }
+  .o-h2 { font-weight: 600; font-size: 15px; padding: 14px 0 6px; border-bottom: 2px solid; }
+  .o-foot { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 8px; font-size: 12px; color: var(--muted); }
   td.nw, th { white-space: nowrap; }
   td.trunc { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   td.trunc.w { max-width: 320px; }
@@ -137,7 +146,7 @@
       <option value="all">All directions</option><option value="in">Inbound</option><option value="out">Outbound</option>
     </select>
     <div class="dd"><button type="button" class="ddb">Settings <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="privacy">Privacy</button><button data-v="status">Status</button>
+      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="organization">Organisation</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="privacy">Privacy</button><button data-v="status">Status</button>
         <div class="ddsep"></div><div class="ddlbl">Language</div>
         <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
         <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
@@ -223,6 +232,7 @@
     <div class="grid two">
       <div class="card"><h2>Database</h2><div id="stCounts"></div></div>
       <div class="card"><h2>Collector runs</h2><div class="scroll"><table id="stRuns"></table></div></div>
+      <div class="card"><h2>About</h2><p class="muted" id="stAbout" data-dyn></p></div>
     </div>
   </section>
 
@@ -388,6 +398,49 @@
         <h2>SMTP</h2>
         <p>For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.</p>
         <p class="muted">The connection test connects and logs in to the server but sends no message.</p>
+      </div>
+    </div>
+  </section>
+  <section id="v-organization" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Organisation</h2>
+        <p class="muted" style="margin-top:0">Your name, logo and colour in the console, in HTML/PDF reports and in report e-mails. Clients see these in every report.</p>
+        <form id="oForm" class="form" onsubmit="return false" autocomplete="off">
+          <label>Organisation name</label><input name="org_name" maxlength="100" placeholder="Example Ltd">
+          <label>Website</label><input name="org_url" maxlength="100" placeholder="example.com">
+          <label>Primary colour</label><div class="row"><input type="color" name="primary_pick" style="width:46px;height:32px;padding:2px">
+            <input name="primary" maxlength="7" style="width:110px" placeholder="#1E293B"><span class="muted" style="font-size:12px">headings, buttons, report accents</span></div>
+          <label>Report footer</label><div><input name="footer" maxlength="200" style="width:100%">
+            <div class="muted" style="font-size:12px">empty: organisation name and website</div></div>
+          <label>Sender name</label><div><input name="sender_name" maxlength="100" style="width:100%" placeholder="Example Security Reports">
+            <div class="muted" style="font-size:12px">shown as the sender of report e-mails, unless Outgoing mail sets its own</div></div>
+          <label></label>
+          <div class="row"><button type="button" class="btn" id="oSave">Save</button><button type="button" class="btn sec" id="oDefaults">Default values</button></div>
+        </form>
+        <div id="oMsg"></div>
+        <h2 style="margin-top:22px">Logo</h2>
+        <div class="row" style="align-items:center;gap:14px">
+          <div class="logo-prev"><img id="oLogo" alt=""></div>
+          <div><input type="file" id="oFile" accept="image/png,image/jpeg,image/svg+xml" hidden>
+            <div class="row"><button type="button" class="btn sec" id="oUpload">Upload logo</button><button type="button" class="btn sec" id="oLogoDel">Remove logo</button></div>
+            <div class="muted" style="font-size:12px;margin-top:6px">PNG or JPEG, up to 200 KB, on a white background, about 40 px high in reports. SVG works in the console and PDF, but e-mail clients show the organisation name instead.</div></div>
+        </div>
+        <div id="oLogoMsg"></div>
+      </div>
+      <div class="card">
+        <h2>Report preview</h2>
+        <div class="o-prev">
+          <div class="o-head"><span id="oPrevLogo"></span><span class="o-title" id="oPrevTitle">Email Security report</span></div>
+          <div class="o-h2" id="oPrevH">1. Summary</div>
+          <p class="muted" style="font-size:13px">Totals, charts and tables follow in the colours of the report.</p>
+          <div class="o-foot" id="oPrevFoot"></div>
+        </div>
+        <ul class="steps" style="margin-top:16px">
+          <li>Reports and e-mails are generated with the values saved here; already sent reports do not change.</li>
+          <li>The primary colour must stay readable on white (contrast at least 3:1).</li>
+          <li>The Watchpost name and licence stay only under Settings › Status › About.</li>
+        </ul>
       </div>
     </div>
   </section>
@@ -778,6 +831,31 @@ const HR = {
   "Disabled": "Isključeno",
   "Sender address": "Adresa pošiljatelja",
   "Sender name": "Ime pošiljatelja",
+  "Organisation": "Organizacija",
+  "Your name, logo and colour in the console, in HTML/PDF reports and in report e-mails. Clients see these in every report.": "Vaš naziv, logo i boja u konzoli, HTML/PDF izvještajima i mailovima s izvještajima. Klijenti ih vide u svakom izvještaju.",
+  "Organisation name": "Naziv organizacije",
+  "Website": "Web stranica",
+  "Primary colour": "Primarna boja",
+  "headings, buttons, report accents": "naslovi, gumbi, naglasci u izvještaju",
+  "Report footer": "Podnožje izvještaja",
+  "empty: organisation name and website": "prazno: naziv organizacije i web stranica",
+  "shown as the sender of report e-mails, unless Outgoing mail sets its own": "prikazuje se kao pošiljatelj mailova s izvještajima, osim ako Slanje maila ne zadaje svoje",
+  "Logo": "Logo",
+  "Upload logo": "Učitaj logo",
+  "Remove logo": "Ukloni logo",
+  "PNG or JPEG, up to 200 KB, on a white background, about 40 px high in reports. SVG works in the console and PDF, but e-mail clients show the organisation name instead.": "PNG ili JPEG, do 200 KB, na bijeloj podlozi, u izvještaju visine oko 40 px. SVG radi u konzoli i PDF-u, ali mail klijenti umjesto njega prikazuju naziv organizacije.",
+  "Report preview": "Pregled izvještaja",
+  "Email Security report": "Email Security izvještaj",
+  "1. Summary": "1. Sažetak",
+  "Totals, charts and tables follow in the colours of the report.": "Slijede zbrojevi, grafovi i tablice u bojama izvještaja.",
+  "Reports and e-mails are generated with the values saved here; already sent reports do not change.": "Izvještaji i mailovi izrađuju se s ovdje spremljenim vrijednostima; već poslani izvještaji se ne mijenjaju.",
+  "The primary colour must stay readable on white (contrast at least 3:1).": "Primarna boja mora biti čitljiva na bijeloj podlozi (kontrast najmanje 3:1).",
+  "The Watchpost name and licence stay only under Settings › Status › About.": "Naziv Watchpost i licenca ostaju samo pod Postavke › Status › O aplikaciji.",
+  "About": "O aplikaciji",
+  "The logo is larger than 200 KB.": "Logo je veći od 200 KB.",
+  "Logo saved.": "Logo je spremljen.",
+  "Logo removed.": "Logo je uklonjen.",
+  "Remove the logo? Reports will show the organisation name instead.": "Ukloniti logo? Izvještaji će umjesto njega prikazivati naziv organizacije.",
   "Security reports": "Sigurnosni izvještaji",
   "SMTP server": "SMTP poslužitelj",
   "Security": "Sigurnost",
@@ -1032,6 +1110,8 @@ async function loadAuth() {
 }
 
 async function loadStatus() {
+  const v = (BRAND && BRAND.version) || "dev";
+  $("#stAbout").innerHTML = `Watchpost ${esc(v)} · Apache License 2.0 · © 2026 Kick IT d.o.o. · <a href="https://github.com/kickit-hr/watchpost" target="_blank" rel="noopener">github.com/kickit-hr/watchpost</a>`;
   const d = await api("status");
   $("#stCounts").innerHTML = `<dl style="display:grid;grid-template-columns:160px 1fr;gap:4px 12px">` +
     [[t("Messages"), d.counts.message], [t("Incidents"), d.counts.incident], [t("Clicks"), d.counts.click_event], [t("Isolation events"), d.counts.isolation_event], [t("Raw records"), d.counts.raw_event]]
@@ -1298,6 +1378,75 @@ $("#mCertGen").onclick = async () => {
 };
 $("#mCertDl").onclick = () => { location.href = "/api/mail/cert.cer"; };
 
+// ---------------- Organisation (white-label: name, logo, colour) ----------------
+let BRAND = null;
+function applyBranding(b) {
+  BRAND = b; window.BRAND = b;
+  if (!b) return;
+  document.documentElement.style.setProperty("--accent", b.values.primary);
+  const src = b.logo.custom ? `/branding/logo?v=${b.logo.version}` : "watchpost-logo.svg";
+  document.querySelectorAll("#side .logo img").forEach(i => i.src = src);
+  document.querySelectorAll("#side .logo .brand").forEach(x => { x.textContent = b.display_name; x.classList.toggle("hidden", !!b.logo.custom); });
+  if (window.updateTitle) updateTitle();
+}
+async function loadBranding() {
+  try { applyBranding(await (await fetch("/api/branding", { headers: { "X-ESC-Lang": LANG } })).json()); } catch { /* defaults stay */ }
+  return BRAND;
+}
+window.loadBranding = loadBranding;
+function oPreview() {
+  const e = $("#oForm").elements, col = /^#[0-9a-f]{6}$/i.test(e.primary.value) ? e.primary.value : (BRAND ? BRAND.defaults.primary : "#1E293B");
+  const name = e.org_name.value.trim() || "Watchpost";
+  $("#oPrevLogo").innerHTML = BRAND && BRAND.logo.custom ? `<img src="/branding/logo?v=${BRAND.logo.version}" alt="">`
+    : `<span class="o-name" style="color:${col}">${esc(name)}</span>`;
+  $("#oPrevH").style.color = col; $("#oPrevH").style.borderColor = col;
+  $("#oPrevTitle").textContent = t("Email Security report"); $("#oPrevH").textContent = t("1. Summary");
+  const foot = e.footer.value.trim() || [e.org_name.value.trim(), e.org_url.value.trim()].filter(Boolean).join(" · ") || "Watchpost";
+  $("#oPrevFoot").textContent = foot;
+  e.footer.placeholder = [e.org_name.value.trim(), e.org_url.value.trim()].filter(Boolean).join(" · ") || "Watchpost";
+  $("#oLogo").src = BRAND && BRAND.logo.custom ? `/branding/logo?v=${BRAND.logo.version}` : "watchpost-logo.svg";
+  $("#oLogoDel").disabled = !(BRAND && BRAND.logo.custom);
+}
+async function loadOrganization() {
+  await loadBranding(); if (!BRAND) return;
+  const e = $("#oForm").elements;
+  Object.entries(BRAND.values).forEach(([k, v]) => { if (e[k]) e[k].value = v || ""; });
+  e.primary_pick.value = BRAND.values.primary; note("#oMsg", ""); note("#oLogoMsg", ""); oPreview();
+}
+$("#oForm").addEventListener("input", ev => {
+  const e = $("#oForm").elements;
+  if (ev.target.name === "primary_pick") e.primary.value = e.primary_pick.value.toUpperCase();
+  if (ev.target.name === "primary" && /^#[0-9a-f]{6}$/i.test(e.primary.value)) e.primary_pick.value = e.primary.value;
+  oPreview();
+});
+$("#oSave").onclick = async () => {
+  const e = $("#oForm").elements, body = {}; ["org_name", "org_url", "primary", "footer", "sender_name"].forEach(k => body[k] = e[k].value);
+  const r = await post("/api/branding/save", body);
+  if (r.error) return note("#oMsg", r.error, false);
+  applyBranding(r.branding); loadOrganization(); note("#oMsg", t("Saved."), true);
+};
+$("#oDefaults").onclick = () => { const e = $("#oForm").elements; if (!BRAND) return;
+  Object.entries(BRAND.defaults).forEach(([k, v]) => { if (e[k]) e[k].value = v; }); e.primary_pick.value = BRAND.defaults.primary; oPreview(); };
+$("#oUpload").onclick = () => $("#oFile").click();
+$("#oFile").onchange = () => {
+  const f = $("#oFile").files[0]; $("#oFile").value = "";
+  if (!f) return;
+  if (f.size > 200 * 1024) return note("#oLogoMsg", t("The logo is larger than 200 KB."), false);
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const r = await post("/api/branding/logo", { data: rd.result });
+    if (r.error) return note("#oLogoMsg", r.error, false);
+    applyBranding(r.branding); oPreview(); note("#oLogoMsg", t("Logo saved."), true);
+  };
+  rd.readAsDataURL(f);
+};
+$("#oLogoDel").onclick = async () => {
+  if (!confirm(t("Remove the logo? Reports will show the organisation name instead."))) return;
+  const r = await post("/api/branding/logo/delete", {});
+  if (r.error) return note("#oLogoMsg", r.error, false);
+  applyBranding(r.branding); oPreview(); note("#oLogoMsg", t("Logo removed."), true);
+};
+
 // ---------------- Data retention (application-wide, per-tenant override) ----------------
 let RET = null;
 async function loadRetentionInfo() {
@@ -1360,7 +1509,8 @@ $("#pvDelete").onclick = async () => {
 };
 
 const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
-                  report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy };
+                  report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy,
+                  organization: loadOrganization };
 function show(v) {
   view = v;
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));

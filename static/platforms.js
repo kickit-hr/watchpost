@@ -277,11 +277,11 @@ const PF_OF = v => ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !==
 const TITLE = {all: "All platforms", esc: "Email Security.cloud", ses: "Symantec Endpoint", reports: "Reports", settings: "Settings"};
 const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["ses-events", "Events"], ["ses-incidents", "Incidents"], ["ses-devices", "Devices"], ["ses-settings", "Settings"]],
   reports: [["report", "Reports"]],
-  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
+  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
     ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["status", "Status"]]};
 let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["clients", "tenants", "ses-settings", "mail", "retention", "privacy", "status"];
+const SETTINGS_VIEWS = ["clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
@@ -297,12 +297,13 @@ const navExtra = document.createElement("span");
 navExtra.id = "navPf"; navExtra.style.display = "contents"; navExtra.setAttribute("data-dyn", "");
 $("#nav").appendChild(navExtra);
 
+window.updateTitle = () => { document.title = t(TITLE[PF]) + " · " + ((window.BRAND && window.BRAND.display_name) || "Watchpost"); };
 function renderNav() {
   [...$("#nav").children].forEach(el => { if (el.dataset.pf === "esc") el.classList.toggle("hidden", PF !== "esc"); });
   navExtra.innerHTML = (NAV[PF] || []).map(([v, l]) => `<button data-v="${v}" class="${v === view ? "on" : ""}">${esc(t(l))}</button>`).join("");
   navExtra.querySelectorAll("button").forEach(b => b.onclick = () => { closeMenus(); goto(b.dataset.v); });
   $("#pfTitle").textContent = t(TITLE[PF]);
-  document.title = t(TITLE[PF]) + " · Watchpost";
+  updateTitle();
 }
 
 function sideItem(v, ic, cls, title, sub, dot, off) {
@@ -322,7 +323,8 @@ function renderSide() {
   const lastE = Math.max(0, ...e.map(x => x.last_collect_at || 0)), lastS = Math.max(0, ...ss.map(x => x.config.last_collect_at || 0));
   const side = $("#side");
   if (!side.dataset.built) {
-    side.innerHTML = `<div class="logo"><img src="watchpost-logo.svg" alt=""><span class="brand">Watchpost</span></div>
+    const B = window.BRAND, logoSrc = B && B.logo.custom ? `/branding/logo?v=${B.logo.version}` : "watchpost-logo.svg";
+    side.innerHTML = `<div class="logo"><img src="${esc(logoSrc)}" alt=""><span class="brand${B && B.logo.custom ? " hidden" : ""}">${esc((B && B.display_name) || "Watchpost")}</span></div>
       <div class="grp" data-l="Client"></div><div class="tsel" id="sideTen"><select id="clientSel"></select><div class="one hidden" id="sideTenOne"></div></div>
       <div class="grp" data-l="Overview"></div><div id="sideA"></div>
       <div class="grp" data-l="Platforms"></div><div id="sideB"></div>
@@ -860,6 +862,7 @@ if (QS.get("lang") && QS.get("lang") !== LANG) { $("#lang").value = QS.get("lang
   try { localStorage.setItem("esc-lang", LANG); } catch {}; applyLang(); buildSections(); }
 // start-up: clients -> ESC tenants (filtered) -> SES tenants -> first view (index.html calls bootApp)
 window.bootApp = async () => {
+  if (window.loadBranding) await window.loadBranding();
   await _ltl(); await loadClients(); applyClientFilter(); await refreshSes(); await loadDomFilter().catch(() => {});
 };
 setInterval(() => { loadClients().then(() => loadTenantsList(TEN())).then(refreshSes); }, 60000);
