@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS audit (
 COLLECT_CHOICES = (5, 30, 60, 180, 360, 720, 1440, 0)   # minutes; 0 = manual
 PUBLIC_FIELDS = ("id", "client_id", "name", "esc_user", "own_domains", "feeds", "collect_every", "report_recipients", "report_enabled",
                  "report_weekday", "report_hour", "report_days", "active", "last_collect_at",
-                 "last_collect_status", "last_report_at", "last_report_status", "created_at", "updated_at")
+                 "last_collect_status", "last_report_at", "last_report_status", "created_at", "updated_at",
+                 "retention_days")
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 DOMAIN_RE = re.compile(r"^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,30}$")
@@ -100,6 +101,9 @@ def control():
         con.commit()
     if "client_id" not in jcols:
         con.execute("ALTER TABLE report_job ADD COLUMN client_id TEXT")
+        con.commit()
+    if "retention_days" not in {r[1] for r in con.execute("PRAGMA table_info(tenant)")}:
+        con.execute("ALTER TABLE tenant ADD COLUMN retention_days INTEGER")   # NULL = global retention
         con.commit()
     _migrate_clients(con)
     return con
@@ -248,6 +252,16 @@ def save(con, data, actor="local"):
     esc_user = str(data.get("esc_user") or "").strip() or None
     now = int(time.time())
     existing = get(con, tid)
+    import retention
+    keep = existing["retention_days"] if existing else None
+    if "retention_days" in data:   # absent = unchanged
+        old_days = retention.effective_esc(existing) if existing else None
+        keep, err = retention.parse_override(data.get("retention_days"), old_days, data.get("confirm_shrink"))
+        if err:
+            return None, err
+        if keep is None and existing and existing["retention_days"] and not data.get("confirm_shrink") \
+                and retention.get(con)["esc_detail"] < old_days:
+            return None, retention.CONFIRM_MSG
     if data.get("is_new") and existing:
         return None, f"A tenant with ID '{tid}' already exists."
     client_id = str(data.get("client_id") or "").strip().lower() or (existing["client_id"] if existing else None)
@@ -264,7 +278,7 @@ def save(con, data, actor="local"):
                   collect_every=collect_every,
                   report_recipients=json.dumps(recips), report_enabled=int(bool(data.get("report_enabled"))),
                   report_weekday=weekday, report_hour=hour, report_days=days,
-                  active=int(data.get("active", 1) not in (0, "0", False)), updated_at=now)
+                  active=int(data.get("active", 1) not in (0, "0", False)), retention_days=keep, updated_at=now)
     pw = data.get("esc_password")
     if pw:
         fields["esc_password_enc"] = secretbox.encrypt(str(pw), tid)

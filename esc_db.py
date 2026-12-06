@@ -28,6 +28,7 @@ DATA_DIR = env("DATA_DIR") or (
     else os.path.join(BASE_DIR, "data"))
 DB_PATH = env("DB_PATH", os.path.join(DATA_DIR, "esc.sqlite"))
 
+# Defaults; the effective values come from retention.py (Settings > Data retention, per-tenant override).
 DETAIL_RETENTION_DAYS = 90      # messages, incidents, clicks, raw records
 AGG_RETENTION_DAYS = 400        # ~13 months of daily aggregates
 
@@ -331,21 +332,38 @@ def iter_records(payload):
         yield payload
 
 
-def rebuild_daily_agg(con):
-    con.execute("DELETE FROM daily_agg WHERE day >= date('now', ?)", (f"-{DETAIL_RETENTION_DAYS} days",))
+def rebuild_start(con, table, detail_days):
+    """First day (UTC) whose aggregates are recomputed: within the detail retention and not before the oldest
+    detail record. Returns (start_day, start_is_complete) or (None, False) without detail data."""
+    first = con.execute(f"SELECT date(MIN(ts), 'unixepoch') FROM {table}").fetchone()[0]
+    if not first:
+        return None, False
+    edge = con.execute("SELECT date('now', ?)", (f"-{max(int(detail_days), 1) - 1} days",)).fetchone()[0]
+    return (edge, True) if edge > first else (first, False)
+
+
+def rebuild_daily_agg(con, detail_days=DETAIL_RETENTION_DAYS):
+    """Recomputes daily aggregates from messages. Days older than the detail data stay as they are; the oldest
+    (possibly partial) day keeps the higher of the stored and recomputed count."""
+    start, complete = rebuild_start(con, "message", detail_days)
+    if not start:
+        return
+    con.execute(f"DELETE FROM daily_agg WHERE day {'>=' if complete else '>'} ?", (start,))
     con.execute(
-        """INSERT OR REPLACE INTO daily_agg(day, category, is_outbound, cnt)
+        """INSERT INTO daily_agg(day, category, is_outbound, cnt)
            SELECT date(ts, 'unixepoch'), category, is_outbound, COUNT(*) FROM message
-           WHERE ts >= strftime('%s', 'now', ?) GROUP BY 1, 2, 3""",
-        (f"-{DETAIL_RETENTION_DAYS} days",),
+           WHERE ts >= strftime('%s', ?) GROUP BY 1, 2, 3
+           ON CONFLICT(day, category, is_outbound) DO UPDATE SET cnt = MAX(cnt, excluded.cnt)""",
+        (start,),
     )
 
 
-def apply_retention(con):
-    cutoff = int(time.time()) - DETAIL_RETENTION_DAYS * 86400
+def apply_retention(con, detail_days=DETAIL_RETENTION_DAYS, agg_days=AGG_RETENTION_DAYS):
+    cutoff = int(time.time()) - int(detail_days) * 86400
     for table, col in (("raw_event", "received_at"), ("incident", "ts"), ("click_event", "ts"),
                        ("isolation_event", "ts")):
         con.execute(f"DELETE FROM {table} WHERE {col} < ?", (cutoff,))
     con.execute("DELETE FROM message_item WHERE x_msg_ref IN (SELECT x_msg_ref FROM message WHERE ts < ?)", (cutoff,))
     con.execute("DELETE FROM message WHERE ts < ?", (cutoff,))
-    con.execute("DELETE FROM daily_agg WHERE day < date('now', ?)", (f"-{AGG_RETENTION_DAYS} days",))
+    con.execute("DELETE FROM collector_run WHERE started_at < ?", (cutoff,))
+    con.execute("DELETE FROM daily_agg WHERE day < date('now', ?)", (f"-{int(agg_days)} days",))

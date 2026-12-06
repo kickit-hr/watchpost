@@ -14,6 +14,7 @@ import time
 import esc_collector
 import mailer
 import report
+import retention
 import ses_collector
 import ses_report
 import tenants
@@ -116,6 +117,7 @@ def loop(stop=None, collect_every=0):
                 collect_all(ctl)
                 ses_collector.collect_all(ctl)  # Symantec Endpoint: frequency per tenant (SES settings)
             run_due(ctl)
+            retention.apply_all(ctl)   # at most hourly
             ctl.close()
         except Exception as e:  # noqa: BLE001
             esc_collector.log(f"scheduler: {e}")

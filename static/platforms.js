@@ -151,6 +151,7 @@ Object.assign(HR, {
   "empty = all events": "prazno = svi događaji",
   "Note": "Napomena",
   "e.g. Customer ID / Environment ID": "npr. Customer ID / Environment ID",
+  "days of SES events and incidents; empty = global setting": "dana SES događaja i incidenata; prazno = globalna postavka",
   "Collect SES data": "Prikupljati SES podatke",
   "Test connection": "Testiraj vezu",
   "Save": "Spremi",
@@ -276,10 +277,11 @@ const PF_OF = v => ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !==
 const TITLE = {all: "All platforms", esc: "Email Security.cloud", ses: "Symantec Endpoint", reports: "Reports", settings: "Settings"};
 const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["ses-events", "Events"], ["ses-incidents", "Incidents"], ["ses-devices", "Devices"], ["ses-settings", "Settings"]],
   reports: [["report", "Reports"]],
-  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.mail ? [["mail", "Outgoing mail"]] : []), ["status", "Status"]]};
+  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
+    ...(loaders.retention ? [["retention", "Data retention"]] : []), ["status", "Status"]]};
 let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["clients", "tenants", "ses-settings", "mail", "status"];
+const SETTINGS_VIEWS = ["clients", "tenants", "ses-settings", "mail", "retention", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
@@ -485,14 +487,17 @@ async function loadHome() {
   const c = cl(), days = +$("#days").value, E = escOfClient(), S = sesOfClient().filter(x => x.config && x.config.configured);
   $("#hTitle").innerHTML = `${esc(c ? c.name : "")} <span>— ${esc(t("security briefing"))}</span>`;
   const fd = d => LANG === "hr" ? `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}.` : `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
-  $("#hSub").textContent = (days === 1 ? t("last 24 h") : `${fd(new Date(Date.now() - (days - 1) * 864e5))} – ${fd(new Date())}`)
+  const sub = (days === 1 ? t("last 24 h") : `${fd(new Date(Date.now() - (days - 1) * 864e5))} – ${fd(new Date())}`)
     + (E.length + S.length > 2 ? " · " + t("all client tenants") : "");
+  $("#hSub").textContent = sub;
   const [escR, sesR] = await Promise.all([
     Promise.all(E.map(x => Promise.all([api("summary", {t: x.id}), api("incidents", {t: x.id}), api("timeseries", {t: x.id}), api("top", {t: x.id})])
       .then(([s, i, ts, tp]) => ({x, s, i, ts, tp})).catch(() => ({x, s: {}, i: {}, ts: {}, tp: {}})))),
     Promise.all(S.map(x => Promise.all([sesApi("summary", {s: x.id}), sesApi("events", {s: x.id, sev: 4}), sesApi("incidents", {s: x.id, state: "open"}), sesApi("timeseries", {s: x.id}), sesApi("top", {s: x.id})])
       .then(([s, e, i, ts, tp]) => ({x, s, e, i, ts, tp})).catch(() => ({x, s: {}, e: {}, i: {}, ts: {}, tp: {}}))))]);
   const sum = (arr, f) => arr.reduce((a, r) => a + (+f(r) || 0), 0);
+  const aggDays = [...escR, ...sesR].filter(r => r.s && r.s.agg).map(r => r.s.detail_days);
+  $("#hSub").textContent = sub + (aggDays.length ? " · " + t("details: last {n} days", {n: Math.min(...aggDays)}) : "");
   const cat = k => sum(escR, r => (r.s.categories || {})[k]);
   const escOn = E.some(x => x.esc_user), sesOn = S.length > 0;
 
@@ -579,12 +584,14 @@ async function loadHome() {
 async function loadSesOverview() {
   const [s, ts, top, inc] = await Promise.all([sesApi("summary"), sesApi("timeseries"), sesApi("top"), sesApi("incidents", {state: "open"})]);
   sesMissing("#sBanner", s);
+  if (s.agg) { const b = $("#sBanner"); const extra = esc(t(AGG_NOTE, {n: s.detail_days}));
+    b.innerHTML = b.classList.contains("hidden") ? extra : b.innerHTML + "<br>" + extra; b.classList.remove("hidden"); }
   const k = [["Open incidents", s.incidents_open, "--sev-crit", "ses-incidents"], ["Detections (major+ or threat)", s.detections, "--sev-major", "ses-events"],
     ["Total events", s.events, "--accent", "ses-events"], ["Devices", s.devices, "--c-other", "ses-devices"], ["Offline", s.offline, "--c-other", "ses-devices:offline"],
     ["At-risk devices", s.at_risk, "--sev-crit", "ses-devices:risk"], ["Outdated agent", s.outdated, "--sev-minor", "ses-devices:outdated"]];
   $("#sKpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
   $("#sKpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const [v, f] = k[el.dataset.i][3].split(":"); show(v);
-    if (v === "ses-devices") $("#dF").value = f || "all"; if (v === "ses-events") $("#eSev").value = k[el.dataset.i][0].startsWith("Detek") ? "4" : ""; loaders[v](); });
+    if (v === "ses-devices") $("#dF").value = f || "all"; if (v === "ses-events") $("#eSev").value = k[el.dataset.i][0].startsWith("Detections") ? "4" : ""; loaders[v](); });
   const days = [...new Set((ts.rows || []).map(r => r.day))];
   const lv = ["critical", "major", "minor", "info"];
   if (typeof Chart !== "undefined") {
@@ -663,6 +670,9 @@ function sesSettingsHtml() {
       <label>${t("Lucene filter")}</label><input name="query" placeholder="${esc(t("empty = all events"))}">
       <label>${t("Note")}</label><input name="customer_note" placeholder="${esc(t("e.g. Customer ID / Environment ID"))}">
       <label>${t("Active")}</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled" checked> ${t("Collect SES data")}</label>
+      <label>${t("Data retention")}</label><div><input name="retention_days" type="number" min="7" max="365" style="width:160px"
+>
+        <div class="muted" style="font-size:12px">${t("days of SES events and incidents; empty = global setting")}</div></div>
       <label></label><div class="row">
         <button type="button" class="btn sec" id="sesTest">${t("Test connection")}</button><button type="button" class="btn" id="sesSave">${t("Save")}</button>
         <button type="button" class="btn sec" id="sesCollect">${t("Collect now")}</button>
@@ -672,19 +682,20 @@ function sesSettingsHtml() {
     <div class="prog" id="sesProg"></div><div id="sesMsg"></div></div></div>`;
 }
 const sesForm = () => { const f = $("#sesForm").elements; return { id: f.id.value.trim().toLowerCase(), name: f.name.value, client_id: f.client_id.value, is_new: SES_NEW,
-  region: f.region.value, credentials: f.credentials.value, collect_every: +f.collect_every.value, query: f.query.value, customer_note: f.customer_note.value, enabled: f.enabled.checked }; };
+  region: f.region.value, credentials: f.credentials.value, collect_every: +f.collect_every.value, query: f.query.value, customer_note: f.customer_note.value, enabled: f.enabled.checked,
+  retention_days: f.retention_days.value }; };
 function newSesTenant(clientId) {
   SES_NEW = true; SES_EDIT = null; const f = $("#sesForm"); f.reset();
   [...f.elements].forEach(el => el.disabled = false); f.elements.id.readOnly = false;
   fillClientSelect(f.elements.client_id, clientId || CUR); f.elements.collect_every.value = "15";
-  f.elements.credentials.placeholder = t("paste the value");
+  f.elements.credentials.placeholder = t("paste the value"); sesRetPh();
   $("#sesTitle").textContent = t("New SES tenant"); $("#sesDel").classList.add("hidden"); $("#sesCollect").disabled = true;
   $("#sesProg").innerHTML = ""; note("#sesMsg", ""); renderSesTable();
 }
 function bindSesForm() {
   $("#sesNew").onclick = () => newSesTenant();
   $("#sesTest").onclick = async () => { note("#sesMsg", t("Checking connection…"), true); const r = await post("/api/ses/test", sesForm()); note("#sesMsg", `HTTP ${r.status}: ${r.message}`, r.ok); };
-  $("#sesSave").onclick = async () => { const d = sesForm(); const r = await post("/api/ses/save", d); if (r.error) return note("#sesMsg", r.error, false);
+  $("#sesSave").onclick = async () => { const d = sesForm(); const r = await postConfirm("/api/ses/save", d); if (r.cancelled) return; if (r.error) return note("#sesMsg", r.error, false);
     $("#sesForm").elements.credentials.value = ""; SES_NEW = false; SES_EDIT = d.id; await loadClients(); await loadSesSettings(); note("#sesMsg", t("Saved."), true); };
   $("#sesCollect").onclick = async () => { const r = await post("/api/ses/collect", { id: SES_EDIT, reset_hours: $("#sesReset").value || null });
     note("#sesMsg", r.error || r.message, !r.error); setTimeout(() => loadSesSettings(true), 1500); };
@@ -720,6 +731,8 @@ function renderSesProg() {
     <div class="statusline">${progHtml(c, true)}${c.events_to ? " · " + esc(t("Data up to: {d}", {d: dt(c.events_to)})) : ""}${k.incidents_status === "no_licence" ? " · " + esc(t("Incidents: {s}", {s: t("SES Complete not available")})) : ""}</div>`;
   $("#sesCollect").disabled = isRun(c) || !k.has_credentials;
 }
+const sesRetPh = () => { const g = window.retGlobal && retGlobal("ses_detail");
+  $("#sesForm").elements.retention_days.placeholder = g ? t("global ({n} days)", {n: g}) : t("global"); };
 function fillSesForm() {
   const f = $("#sesForm"), c = SESTEN.find(x => x.id === SES_EDIT);
   if (!c) return newSesTenant();
@@ -729,12 +742,13 @@ function fillSesForm() {
   e.id.value = c.id; e.id.readOnly = true; e.name.value = c.name; fillClientSelect(e.client_id, c.client_id);
   e.region.value = k.region || "eu"; e.collect_every.value = String(k.collect_every ?? 15);
   e.query.value = k.query || ""; e.customer_note.value = k.customer_note || ""; e.enabled.checked = k.enabled !== 0;
+  e.retention_days.value = k.retention_days || ""; sesRetPh();
   e.credentials.value = ""; e.credentials.placeholder = t(k.has_credentials ? "•••••••• (empty = no change)" : "paste the value");
   $("#sesDel").classList.remove("hidden");
   renderSesProg();
 }
 async function loadSesSettings(light) {
-  await refreshSes();
+  await Promise.all([refreshSes(), light ? null : loadRetentionInfo()]);
   if (!light && !SES_NEW && (!SES_EDIT || !SESTEN.some(c => c.id === SES_EDIT))) SES_EDIT = (sesOfClient()[0] || SESTEN[0] || {}).id || null;
   renderSesTable();
   if (light) renderSesProg(); else if (SES_NEW) newSesTenant($("#sesForm").elements.client_id.value); else fillSesForm();

@@ -188,10 +188,14 @@ HR_EXACT = {
     'collection already running': 'prikupljanje već traje',
     'No certificate.': 'Nema certifikata.',
     'network error': 'mrežna greška',
+    'Retention must be a number of days.': 'Retencija mora biti broj dana.',
+    'Aggregates must be kept at least as long as detail data.': 'Dnevne brojke moraju se čuvati barem jednako dugo kao detaljni podaci.',
+    'A shorter retention permanently deletes older data. Confirm to continue.': 'Kraća retencija trajno briše starije podatke. Potvrdite za nastavak.',
 }
 
 # (regex, replacement) applied in order to parts of a status
 HR_PATTERNS = [
+    (r"Retention out of range: (?:\w+ )?(\d+)-(\d+) days\.", r"Retencija izvan raspona: \1-\2 dana."),
     (r"Invalid domain: ", "Neispravna domena: "),
     (r"Invalid e-mail address: ", "Neispravna e-mail adresa: "),
     (r"A client with ID '([^']*)' already exists\.", r"Klijent s oznakom '\1' već postoji."),

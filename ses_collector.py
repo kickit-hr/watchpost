@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS ses_tenant (
 );
 """
 PUBLIC = ("id", "client_id", "name", "region", "enabled", "collect_every", "query", "customer_note", "last_collect_at",
-          "last_collect_status", "last_ok_at", "incidents_status", "updated_at")
+          "last_collect_status", "last_ok_at", "incidents_status", "updated_at", "retention_days")
 SES_DIR = os.path.join(tenants.esc_db.DATA_DIR, "ses")
 
 
@@ -81,6 +81,9 @@ class SesError(Exception):
 
 def _ensure(ctl):
     ctl.executescript(CONFIG_SCHEMA)
+    if "retention_days" not in {r[1] for r in ctl.execute("PRAGMA table_info(ses_tenant)")}:
+        ctl.execute("ALTER TABLE ses_tenant ADD COLUMN retention_days INTEGER")   # NULL = global retention
+        ctl.commit()
     _migrate(ctl)
 
 
@@ -165,8 +168,18 @@ def save_config(ctl, sid, data, actor="local"):
         every = -1
     if every not in COLLECT_CHOICES:
         return None, "Invalid collection frequency."
+    import retention
+    keep = existing["retention_days"] if existing else None
+    if "retention_days" in data:   # absent = unchanged
+        old_days = retention.effective_ses(existing) if existing else None
+        keep, err = retention.parse_override(data.get("retention_days"), old_days, data.get("confirm_shrink"))
+        if err:
+            return None, err
+        if keep is None and existing and existing["retention_days"] and not data.get("confirm_shrink") \
+                and retention.get(ctl)["ses_detail"] < old_days:
+            return None, retention.CONFIRM_MSG
     now = int(time.time())
-    fields = dict(client_id=client_id, name=name[:120], region=region, enabled=int(bool(data.get("enabled", True))),
+    fields = dict(client_id=client_id, name=name[:120], retention_days=keep, region=region, enabled=int(bool(data.get("enabled", True))),
                   collect_every=every, query=str(data.get("query") or "").strip()[:500],
                   customer_note=str(data.get("customer_note") or "").strip()[:200], updated_at=now)
     cred = norm_credentials(data.get("credentials"))
@@ -503,7 +516,10 @@ def collect_tenant(t, cfg, reset_hours=None, force_devices=False):
             except SesError as e:
                 ok = False
                 parts.append(f"devices: {e}")
-        ses_db.apply_retention(con)
+        import retention
+        detail, agg = retention.ses_days(cfg)
+        ses_db.apply_retention(con, detail, agg)
+        ses_db.rebuild_daily(con, detail)
     except SesError as e:
         ok = False
         parts = [str(e)]

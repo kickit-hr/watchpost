@@ -64,6 +64,10 @@ class Api:
         dom = (q.get("dom", [""])[0] or "").strip().lower()
         # the domain is embedded in SQL, so only a narrow character set is allowed
         self.dom = dom if re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", dom or "") else ""
+        import retention
+        self.detail_days = retention.effective_esc(tenant) if tenant is not None else esc_db.DETAIL_RETENTION_DAYS
+        # longer than the detail data: totals and the timeline come from daily aggregates (no domain filter there)
+        self.agg = days > self.detail_days and not self.dom
 
     def p(self, name, default=None):
         v = self.q.get(name, [default])[0]
@@ -91,11 +95,21 @@ class Api:
         return [dict(r) for r in self.con.execute(sql, args).fetchall()]
 
     # ---------- endpoints ----------
+    def agg_dir(self):
+        return {"in": " AND is_outbound=0", "out": " AND is_outbound=1"}.get(self.direction, "")
+
     def summary(self):
         d = self.dir_sql()
-        cats = self.rows(f"SELECT category, COUNT(*) n FROM message m WHERE ts>=?{d} GROUP BY category", (self.since,))
+        if self.agg:
+            day = "date(?, 'unixepoch')"
+            cats = self.rows(f"SELECT category, SUM(cnt) n FROM daily_agg WHERE day>={day}{self.agg_dir()} GROUP BY category",
+                             (self.since,))
+            dirs = self.rows(f"SELECT is_outbound, SUM(cnt) n FROM daily_agg WHERE day>={day} GROUP BY is_outbound", (self.since,))
+        else:
+            cats = self.rows(f"SELECT category, COUNT(*) n FROM message m WHERE ts>=?{d} GROUP BY category", (self.since,))
+            dirs = self.rows(f"SELECT is_outbound, COUNT(*) n FROM message m WHERE ts>=?{self.dom_sql()} GROUP BY is_outbound",
+                             (self.since,))
         total = sum(r["n"] for r in cats)
-        dirs = self.rows(f"SELECT is_outbound, COUNT(*) n FROM message m WHERE ts>=?{self.dom_sql()} GROUP BY is_outbound", (self.since,))
         clicks = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE ts>=?{self.click_dom()}", (self.since,)).fetchone()[0]
         affected = self.con.execute(
             f"SELECT COUNT(DISTINCT env_to) FROM message m WHERE ts>=? AND category NOT IN ('Clean','Spam'){d}",
@@ -107,13 +121,18 @@ class Api:
                 "outbound": next((r["n"] for r in dirs if r["is_outbound"] == 1), 0),
                 "clicks": clicks, "affected_recipients": affected,
                 "last_run": last_run[0] if last_run else None, "newest_message": newest,
-                "own_domains": own_domains(self.con, self.tenant)}
+                "own_domains": own_domains(self.con, self.tenant),
+                "agg": self.agg, "detail_days": self.detail_days}
 
     def timeseries(self):
         d = self.dir_sql()
-        rows = self.rows(f"""SELECT date(ts,'unixepoch','localtime') day, category, COUNT(*) n FROM message m
-                             WHERE ts>=?{d} GROUP BY 1,2 ORDER BY 1""", (self.since,))
-        return {"rows": rows, "categories": esc_db.CATEGORY_ORDER}
+        if self.agg:
+            rows = self.rows(f"""SELECT day, category, SUM(cnt) n FROM daily_agg
+                                 WHERE day>=date(?, 'unixepoch'){self.agg_dir()} GROUP BY 1,2 ORDER BY 1""", (self.since,))
+        else:
+            rows = self.rows(f"""SELECT date(ts,'unixepoch','localtime') day, category, COUNT(*) n FROM message m
+                                 WHERE ts>=?{d} GROUP BY 1,2 ORDER BY 1""", (self.since,))
+        return {"rows": rows, "categories": esc_db.CATEGORY_ORDER, "agg": self.agg, "detail_days": self.detail_days}
 
     def quarantine(self):
         """Messages quarantined by ESC (from the Data Feed: action 'Quarantined' or avQuarantinePenId).
@@ -400,6 +419,14 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 ctl.close()
             return
+        if url.path == "/api/retention":
+            import retention
+            ctl = tenants.control()
+            try:
+                self.send_json(retention.public(ctl))
+            finally:
+                ctl.close()
+            return
         if url.path == "/api/mail":
             import mailer
             ctl = tenants.control()
@@ -562,10 +589,22 @@ class Handler(BaseHTTPRequestHandler):
                     t, err = tenants.save(ctl, data, self.actor())
                 except secretbox.SecretError as e:
                     t, err = None, str(e)
+                import retention
                 if err:
-                    self.send_json({"error": err}, 400)
+                    self.send_json({"error": err, "confirm": err == retention.CONFIRM_MSG}, 400)
                 else:
+                    if data.get("confirm_shrink"):
+                        retention.apply_all(ctl, force=True)
                     self.send_json({"ok": True, "tenant": tenants.public(t)})
+                return
+            if url.path == "/api/retention/save":
+                import retention
+                pub, err = retention.save(ctl, data, self.actor())
+                if err:
+                    self.send_json({"error": err, "confirm": err == retention.CONFIRM_MSG}, 400)
+                    return
+                retention.apply_all(ctl, force=True)
+                self.send_json({"ok": True, "retention": pub})
                 return
             if url.path.startswith("/api/mail/"):
                 import mailer

@@ -29,6 +29,9 @@ class SesApi:
         self.con, self.q, self.t = con, q, t
         days = float(self.p("days", "30"))
         self.since = int(time.time() - days * 86400)
+        import retention
+        self.detail_days = retention.effective_ses(t) if t is not None else ses_db.RETENTION_DAYS
+        self.agg = days > self.detail_days   # longer than the event data: counts from ses_daily
 
     def p(self, k, d=None):
         v = (self.q.get(k) or [""])[0]
@@ -43,9 +46,14 @@ class SesApi:
     # ---------- overview ----------
     def summary(self):
         s = self.since
-        sev = {r["severity_id"]: r["n"] for r in self.rows(
-            "SELECT COALESCE(severity_id,0) severity_id, COUNT(*) n FROM ses_event WHERE ts>=? GROUP BY 1", (s,))}
-        detections = self.one("SELECT COUNT(*) FROM ses_event WHERE ts>=? AND (threat_name IS NOT NULL OR severity_id>=4)", (s,))
+        if self.agg:
+            sev = {r["severity_id"]: r["n"] for r in self.rows(
+                "SELECT severity_id, SUM(cnt) n FROM ses_daily WHERE day>=date(?, 'unixepoch') GROUP BY 1", (s,))}
+            detections = self.one("SELECT COALESCE(SUM(cnt), 0) FROM ses_daily WHERE day>=date(?, 'unixepoch') AND det=1", (s,))
+        else:
+            sev = {r["severity_id"]: r["n"] for r in self.rows(
+                "SELECT COALESCE(severity_id,0) severity_id, COUNT(*) n FROM ses_event WHERE ts>=? GROUP BY 1", (s,))}
+            detections = self.one(f"SELECT COUNT(*) FROM ses_event WHERE ts>=? AND {ses_db.DET_SQL}", (s,))
         devs = self.rows("SELECT agent_ver, online, status FROM ses_device")
         newest = max((_vtuple(d["agent_ver"]) for d in devs if d["agent_ver"]), default=())
         outdated = sum(1 for d in devs if d["agent_ver"] and newest and _vtuple(d["agent_ver"])[:3] < newest[:3])
@@ -62,14 +70,19 @@ class SesApi:
                 "events_to": int(ses_db.get_state(self.con, "events_to", "0") or 0) or None,
                 "newest_event": self.one("SELECT MAX(ts) FROM ses_event"),
                 "last_run": last[0] if last else None,
-                "quota_es": ses_collector.used(self.con, "es"), "budget_es": ses_collector.budget("es")}
+                "quota_es": ses_collector.used(self.con, "es"), "budget_es": ses_collector.budget("es"),
+                "agg": self.agg, "detail_days": self.detail_days}
 
     def timeseries(self):
-        rows = self.rows("""SELECT date(ts,'unixepoch','localtime') day,
-                                   CASE WHEN severity_id>=5 THEN 'critical' WHEN severity_id=4 THEN 'major'
-                                        WHEN severity_id=3 THEN 'minor' ELSE 'info' END sev, COUNT(*) n
-                            FROM ses_event WHERE ts>=? GROUP BY 1,2 ORDER BY 1""", (self.since,))
-        return {"rows": rows, "levels": ["critical", "major", "minor", "info"]}
+        level = """CASE WHEN severity_id>=5 THEN 'critical' WHEN severity_id=4 THEN 'major'
+                        WHEN severity_id=3 THEN 'minor' ELSE 'info' END"""
+        if self.agg:
+            rows = self.rows(f"""SELECT day, {level} sev, SUM(cnt) n FROM ses_daily
+                                 WHERE day>=date(?, 'unixepoch') GROUP BY 1,2 ORDER BY 1""", (self.since,))
+        else:
+            rows = self.rows(f"""SELECT date(ts,'unixepoch','localtime') day, {level} sev, COUNT(*) n
+                                 FROM ses_event WHERE ts>=? GROUP BY 1,2 ORDER BY 1""", (self.since,))
+        return {"rows": rows, "levels": ["critical", "major", "minor", "info"], "agg": self.agg, "detail_days": self.detail_days}
 
     def top(self):
         s = self.since
@@ -337,7 +350,13 @@ def handle_post(h, path, data, ctl):
             c, err = ses_collector.save_config(ctl, sid, data, h.actor())
         except secretbox.SecretError as e:
             c, err = None, str(e)
-        h.send_json({"error": err}, 400) if err else h.send_json({"ok": True, "config": ses_collector.public(c)})
+        import retention
+        if err:
+            h.send_json({"error": err, "confirm": err == retention.CONFIRM_MSG}, 400)
+            return True
+        if data.get("confirm_shrink"):
+            retention.apply_all(ctl, force=True)
+        h.send_json({"ok": True, "config": ses_collector.public(c)})
         return True
     if st is None:
         h.send_json({"error": "SES tenant does not exist."}, 404)

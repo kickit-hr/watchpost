@@ -190,8 +190,10 @@ def collect_tenant(t, feed=None, reset_hours=None):
             except urllib.error.URLError as e:
                 log(f"[{t['id']}/{f}] network error: {e.reason}")
                 results.append(f"{f}: network error")
-        esc_db.apply_retention(con)
-        esc_db.rebuild_daily_agg(con)
+        import retention
+        detail, agg = retention.esc_days(t)
+        esc_db.apply_retention(con, detail, agg)
+        esc_db.rebuild_daily_agg(con, detail)
         con.commit()
     finally:
         con.close()
