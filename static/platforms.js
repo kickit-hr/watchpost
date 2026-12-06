@@ -134,6 +134,8 @@ Object.assign(HR, {
   "Created": "Kreirano",
   "Incidents not available: the application has no permission or the client has no SES Complete licence.": "Incidenti nisu dostupni: aplikacija nema prava ili klijent nema SES Complete licencu.",
   "All devices": "Svi uređaji",
+  "All groups": "Sve grupe",
+  "{n} groups": "Grupa: {n}",
   "Offline only": "Samo offline",
   "Outdated agent": "Zastarjeli agent",
   "At risk": "Rizični",
@@ -415,7 +417,7 @@ const SECTIONS = {
       <span class="count" id="iCount"></span></div><div id="iNote"></div>
     <div class="card"><div class="scroll"><table id="iTable"></table></div></div>`,
   "ses-devices": () => `<div class="card toolbar"><select id="dF"><option value="all">${t("All devices")}</option><option value="offline">${t("Offline only")}</option>
-      <option value="outdated">${t("Outdated agent")}</option><option value="risk">${t("At risk")}</option></select><span class="muted" id="dNewest"></span><span class="count" id="dCount"></span></div>
+      <option value="outdated">${t("Outdated agent")}</option><option value="risk">${t("At risk")}</option></select><div class="catpick" id="dGrp"></div><span class="muted" id="dNewest"></span><span class="count" id="dCount"></span></div>
     <div class="card"><div class="scroll"><table id="dTable"></table></div></div>`,
   "ses-settings": () => sesSettingsHtml(),
   clients: () => clientsHtml(),
@@ -433,6 +435,8 @@ function buildSections() {
   bindSesForm(); bindClientForm();
   $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
+  { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
+    if (prev) { DGRP.setItems(DROWS_GROUPS()); DGRP.set(DROWS_GROUPS().filter(prev.has)); } }
 }
 
 const sesMissing = (el, s) => {
@@ -621,12 +625,21 @@ async function loadSesIncidents() {
   $("#iNote").innerHTML = d.incidents_status === "no_licence" ? `<div class="banner">${esc(t("Incidents not available: the application has no permission or the client has no SES Complete licence."))}</div>` : "";
   incTable("#iTable", d.rows || []);
 }
+let DGRP = null, DROWS = [];
+const DROWS_GROUPS = () => [...new Set(DROWS.map(r => r.grp || ""))].sort((a, b) => a.localeCompare(b));
 async function loadSesDevices() {
   const d = await sesApi("devices", {f: $("#dF").value});
-  $("#dCount").textContent = nf((d.rows || []).length);
+  DROWS = d.rows || [];
+  DGRP.setItems(DROWS_GROUPS());
   $("#dNewest").textContent = d.newest_agent ? t("Newest agent version: {v}", {v: d.newest_agent}) : "";
+  renderSesDevices();
+}
+function renderSesDevices() {
+  // device groups are filtered here: the device list of one tenant is small and comes in one piece
+  const rows = DROWS.filter(r => DGRP.has(r.grp || ""));
+  $("#dCount").textContent = rows.length === DROWS.length ? nf(rows.length) : `${nf(rows.length)} / ${nf(DROWS.length)}`;
   $("#dTable").innerHTML = th(["Name", "OS", "Group", "Status", "Online", "Agent", "Last seen", "Events (minor+)"]) +
-    (d.rows || []).map(r => `<tr>${tdx(r.name)}${tdx([r.os, r.os_ver].filter(Boolean).join(" "))}${tdx(r.grp)}<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>
+    rows.map(r => `<tr>${tdx(r.name)}${tdx([r.os, r.os_ver].filter(Boolean).join(" "))}${tdx(r.grp)}<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>
       <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
       <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
 }

@@ -73,6 +73,16 @@ class Api:
         v = self.q.get(name, [default])[0]
         return v if v not in ("", None) else default
 
+    def cat_sql(self, col, where, args):
+        """Category filter: ?category=Malware or a comma separated list (Malware,Spam,...); empty = all."""
+        cats = []
+        for v in self.q.get("category", []):
+            cats += [c.strip() for c in v.split(",") if c.strip()]
+        cats = list(dict.fromkeys(cats))[:20]
+        if cats:
+            where.append(f"{col} IN ({','.join('?' * len(cats))})")
+            args.extend(cats)
+
     def dom_sql(self, alias="m"):
         """Messages of a domain: outbound from it or inbound to it."""
         if not self.dom:
@@ -185,10 +195,7 @@ class Api:
                           OR m.message_id LIKE ? OR m.x_msg_ref IN (SELECT x_msg_ref FROM message_item
                           WHERE name_or_url LIKE ? OR sha256 LIKE ? OR md5 LIKE ?))""")
             args += [f"%{q}%"] * 8
-        cat = self.p("category")
-        if cat:
-            where.append("m.category=?")
-            args.append(cat)
+        self.cat_sql("m.category", where, args)
         domain = self.p("domain")
         if domain:
             where.append("m.env_from LIKE ?")
@@ -218,10 +225,7 @@ class Api:
 
     def incidents(self):
         where, args = ["i.ts>=?"], [self.since]
-        cat = self.p("category")
-        if cat:
-            where.append("i.category=?")
-            args.append(cat)
+        self.cat_sql("i.category", where, args)
         sev = self.p("severity")
         if sev:
             where.append("i.severity=?")

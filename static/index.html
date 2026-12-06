@@ -53,6 +53,20 @@
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
   .toolbar input { min-width: 200px; flex: 1 1 200px; max-width: 320px; }
   .toolbar .count { margin-left: auto; color: var(--muted); }
+  .catpick { position: relative; }
+  .catpick .cpb { font: inherit; padding: 6px 28px 6px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23121B24'/%3E%3C/svg%3E") no-repeat right 10px center / 9px 5px; }
+  .catpick.part .cpb { border-color: var(--accent); font-weight: 600; }
+  .catpick .cpm { display: none; position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 210px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15,23,42,.14); padding: 6px; }
+  .catpick.open .cpm { display: block; }
+  .catpick label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .catpick label:hover { background: var(--bg); }
+  .catpick label.all { border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; margin-bottom: 4px; }
+  .catpick input[type=checkbox] { min-width: 0; flex: none; max-width: none; width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--accent); }
+  .catpick .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .catpick .only { margin-left: auto; font-size: 12px; color: var(--muted); visibility: hidden; padding: 0 2px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; }
+  .catpick label:hover .only { visibility: visible; }
+  .catpick .only:hover { color: var(--ink); text-decoration: underline; }
   td.nw, th { white-space: nowrap; }
   td.trunc { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   td.trunc.w { max-width: 320px; }
@@ -159,7 +173,7 @@
 
   <section id="v-threats" class="hidden">
     <div class="card toolbar">
-      <select id="tCat"><option value="">All categories</option></select>
+      <div class="catpick" id="tCat"></div>
       <select id="tSev"><option value="">All severities</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
     </div>
     <div class="grid two">
@@ -176,7 +190,7 @@
         <input name="sender" placeholder="Sender">
         <input name="recipient" placeholder="Recipient">
         <input name="subject" placeholder="Subject">
-        <select name="category"><option value="">All categories</option></select>
+        <div class="catpick" id="sCat" data-name="category"></div>
         <button class="btn">Search</button>
     </form>
     <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="scroll"><table id="sTable"></table></div></div>
@@ -622,6 +636,10 @@ const HR = {
   "The status refreshes in the table.": "Status se osvježava u tablici.",
   "All domains": "Sve domene",
   "All categories": "Sve kategorije",
+  "All except {c}": "Sve osim: {c}",
+  "{n} categories": "Kategorija: {n}",
+  "only": "samo",
+  "(none)": "(bez)",
   "Severity": "Težina",
   "Type": "Tip",
   "WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt": "UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt",
@@ -908,7 +926,8 @@ function gotoSearch(filters) {
   show("search");
   const f = $("#sForm");
   f.reset();
-  Object.entries(filters).forEach(([k, v]) => { if (f.elements[k]) f.elements[k].value = v; });
+  sCat.set(filters.category ? [filters.category] : null);
+  Object.entries(filters).forEach(([k, v]) => { if (k !== "category" && f.elements[k]) f.elements[k].value = v; });
   loadSearch();
 }
 
@@ -969,7 +988,7 @@ function renderQWidget(qa, qs) {
 }
 
 async function loadThreats() {
-  const d = await api("incidents", { category: $("#tCat").value, severity: $("#tSev").value });
+  const d = await api("incidents", { category: tCat.value().join(","), severity: $("#tSev").value });
   bars($("#tSvc"), d.by_service);
   bars($("#tMal"), d.malware, r => gotoSearch({q: r.k}));
   $("#tCount").textContent = `(${nf(d.rows.length)}${d.rows.length === 500 ? t("+, showing 500") : ""})`;
@@ -1377,12 +1396,60 @@ const closeMenus = (except) => document.querySelectorAll("header .dd.open").forE
 document.querySelectorAll("header .ddb").forEach(b => b.onclick = e => { const d = b.parentElement; closeMenus(d); d.classList.toggle("open"); });
 document.addEventListener("click", e => { if (!e.target.closest("header .dd")) closeMenus(); });
 ["#days", "#dir", "#dom"].forEach(s => $(s).onchange = () => loaders[view]());
-["#tCat", "#tSev"].forEach(s => $(s).onchange = loadThreats);
+$("#tSev").onchange = loadThreats;
 $("#qKind").onchange = loadQuarantine; $("#qGo").onclick = loadQuarantine; $("#qText").onkeydown = e => { if (e.key === "Enter") loadQuarantine(); };
 $("#sForm").onsubmit = e => { e.preventDefault(); loadSearch(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#drawer").classList.remove("open"); closeMenus(); } });
-CATS.forEach(c => { $("#tCat").add(new Option(t(c), c)); $("#sForm").elements.category.add(new Option(t(c), c)); });
-function relabelCats() { ["#tCat", "#sForm select[name=category]"].forEach(s => [...$(s).options].forEach(o => { if (o.value) o.text = t(o.value); else o.text = t("All categories"); })); }
+// multiple choice filter with checkboxes (e.g. every category except Clean). The picker remembers what is switched OFF,
+// so items that appear later (new device groups) start switched on. value(): [] = no filter, otherwise the selected items.
+function multiPick(el, o) {
+  let items = o.items || [], off = new Set();
+  const name = el.dataset.name, txt = k => o.text ? o.text(k) : k;
+  el.innerHTML = `<button type="button" class="cpb"></button><div class="cpm"></div>${name ? `<input type="hidden" name="${name}">` : ""}`;
+  const btn = el.querySelector(".cpb"), menu = el.querySelector(".cpm"), hid = el.querySelector("input[type=hidden]");
+  const on = () => items.filter(k => !off.has(k)), all = () => on().length === items.length;
+  const value = () => all() ? [] : on();
+  const label = () => {
+    const a = on(), b = items.filter(k => off.has(k));
+    if (!b.length) return t(o.all);
+    if (b.length === 1 && items.length > 2) return t("All except {c}", {c: txt(b[0])});
+    if (a.length <= 2) return a.map(txt).join(", ") || t(o.all);
+    return t(o.many, {n: a.length});
+  };
+  const sync = () => {
+    btn.textContent = label(); btn.title = on().map(txt).join(", ");
+    el.classList.toggle("part", !all());
+    if (hid) hid.value = value().join(",");
+    menu.querySelectorAll("input[data-i]").forEach(i => {
+      if (i.dataset.i === "*") { i.checked = all(); i.indeterminate = !all() && on().length > 0; }
+      else i.checked = !off.has(items[i.dataset.i]);
+    });
+  };
+  const changed = () => { sync(); if (o.onChange) o.onChange(); };
+  const render = () => {
+    menu.innerHTML = `<label class="all"><input type="checkbox" data-i="*">${esc(t(o.all))}</label>` +
+      items.map((k, i) => `<label><input type="checkbox" data-i="${i}">${o.swatch ? `<span class="sw" style="background:var(${o.swatch(k)})"></span>` : ""}<span class="tx">${esc(txt(k) || t("(none)"))}</span><button type="button" class="only" data-o="${i}">${esc(t("only"))}</button></label>`).join("");
+    menu.querySelectorAll("input[data-i]").forEach(i => i.onchange = () => {
+      const k = items[i.dataset.i];
+      if (i.dataset.i === "*") off.clear();
+      else if (i.checked) off.delete(k);
+      else if (on().length > 1) off.add(k);   // at least one item stays selected
+      changed();
+    });
+    menu.querySelectorAll(".only").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); off = new Set(items.filter((k, i) => i != b.dataset.o)); changed(); });
+    sync();
+  };
+  btn.onclick = () => { document.querySelectorAll(".catpick.open").forEach(x => { if (x !== el) x.classList.remove("open"); }); el.classList.toggle("open"); };
+  render();
+  return { value, render, has: k => !off.has(k),
+    setItems: list => { items = [...list]; render(); },
+    set: sel => { off = sel && sel.length && sel.some(k => items.includes(k)) ? new Set(items.filter(k => !sel.includes(k))) : new Set(); sync(); } };
+}
+const catPicker = (el, onChange) => multiPick(el, {items: CATS, text: t, swatch: c => CAT[c], all: "All categories", many: "{n} categories", onChange});
+document.addEventListener("click", e => { document.querySelectorAll(".catpick.open").forEach(x => { if (!x.contains(e.target)) x.classList.remove("open"); }); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".catpick.open").forEach(x => x.classList.remove("open")); });
+const tCat = catPicker($("#tCat"), loadThreats), sCat = catPicker($("#sCat"));
+function relabelCats() { tCat.render(); sCat.render(); }
 $("#lang").onchange = () => {
   LANG = $("#lang").value === "hr" ? "hr" : "en"; try { localStorage.setItem("esc-lang", LANG); } catch {}
   applyLang(); relabelCats(); fillSelects();
