@@ -4,6 +4,11 @@ Self-hosted security reporting for **Symantec Email Security.cloud** and **Syman
 (Carbon Black and ZTNA planned). One console for many clients and tenants, scheduled HTML/PDF reports by e-mail
 (SMTP or Microsoft 365 Graph), encrypted credentials, no cloud dependency.
 
+> **Personal side project, provided as-is.** Watchpost is a tool I built for problems I meet in my own daily work
+> and share in case it helps others. There is no support, no SLA and no guaranteed roadmap; issues and pull requests
+> may get an answer, or not. It comes without warranty or liability, see sections 7 and 8 of the
+> [Apache License 2.0](LICENSE). Test it before you rely on it.
+
 > Status: preparing the first public release. Full installation docs and the first-run wizard are on the way.
 > The console has **no login yet**: expose port 8765 only to your admin network.
 
