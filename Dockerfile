@@ -1,7 +1,7 @@
-# Watchpost: web sučelje + worker (kolektori i zakazani izvještaji). Platforma: linux/amd64.
+# Watchpost: web console + worker (collectors and scheduled reports). Platform: linux/amd64.
 FROM python:3.12-slim-bookworm
 
-# Chromium za PDF izvještaje, fontovi s hrvatskim znakovima, tzdata za lokalno vrijeme rasporeda
+# Chromium for PDF reports, fonts with extended Latin characters, tzdata for schedule local time
 RUN apt-get update \
  && apt-get install -y --no-install-recommends chromium fonts-dejavu-core fonts-liberation tzdata ca-certificates \
  && rm -rf /var/lib/apt/lists/*

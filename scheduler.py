@@ -41,7 +41,8 @@ def run_job(ctl, job, manual=False, send_mail=None):
     fmt = job["fmt"]
     lang = report.norm_lang(job["lang"] if "lang" in job.keys() else "en")
     d, body, html_path, pdf_path = report.generate(t, start, end, pdf=fmt in ("pdf", "both"),
-                                                in_domains=ind, out_domains=outd, html_file=fmt in ("html", "both"), lang=lang)
+                                                in_domains=ind, out_domains=outd, html_file=fmt in ("html", "both"), lang=lang,
+                                                pseudo=bool(job["pseudonymize"]))
     files = [p for p in (html_path, pdf_path) if p]
     status = f"{d['total']} messages, {len(files)} files"
     return _finish(job, status, files, fmt, pdf_path, body, mailer.subject_for(t["name"], d, lang), send_mail)
@@ -55,7 +56,8 @@ def run_ses_job(ctl, job, send_mail=None):
     start, end = report.period_range(job["period_kind"], job["period_days"])
     fmt, lang = job["fmt"], report.norm_lang(job["lang"] or "en")
     d, body, html_path, pdf_path = ses_report.generate(ctl, c, start, end, pdf=fmt in ("pdf", "both"),
-                                                       html_file=fmt in ("html", "both"), lang=lang)
+                                                       html_file=fmt in ("html", "both"), lang=lang,
+                                                       pseudo=bool(job["pseudonymize"]))
     files = [p for p in (html_path, pdf_path) if p]
     status = f"{d['det']} detections, {len(d['devices'])} devices, {len(files)} files"
     return _finish(job, status, files, fmt, pdf_path, body, ses_report.subject_for(c["name"], d, lang), send_mail)

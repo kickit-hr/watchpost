@@ -137,7 +137,7 @@
       <option value="all">All directions</option><option value="in">Inbound</option><option value="out">Outbound</option>
     </select>
     <div class="dd"><button type="button" class="ddb">Settings <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="status">Status</button>
+      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="privacy">Privacy</button><button data-v="status">Status</button>
         <div class="ddsep"></div><div class="ddlbl">Language</div>
         <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
         <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
@@ -259,6 +259,8 @@
           </div>
           <label>Report language</label>
           <div class="row"><select name="lang" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div>
+          <label>Privacy</label>
+          <label style="color:inherit;padding-top:0" title="Recommended when the report goes beyond the client's IT team"><input type="checkbox" name="pseudonymize" checked> pseudonymise addresses, user names and subjects</label>
           <label>Recipients</label>
           <div><input name="recipients" style="width:100%" placeholder="name@client.com, other@client.com">
             <div class="muted" style="font-size:12px" id="rMailInfo"></div></div>
@@ -403,6 +405,8 @@
             <div class="muted" style="font-size:12px">events and incidents (device and user names)</div></div>
           <label>Symantec Endpoint daily counts</label><div><div class="row"><input name="ses_agg" type="number" min="90" max="1100" style="width:110px"><span class="muted">days</span></div>
             <div class="muted" style="font-size:12px">counts per day and severity (no personal data)</div></div>
+          <label>Audit log</label><div><div class="row"><input name="audit" type="number" min="30" max="3650" style="width:110px"><span class="muted">days</span></div>
+            <div class="muted" style="font-size:12px">who changed settings and who viewed or exported personal data</div></div>
           <label></label>
           <div class="row"><button type="button" class="btn" id="retSave">Save</button><button type="button" class="btn sec" id="retDefaults">Default values</button></div>
         </form>
@@ -416,6 +420,29 @@
           <li>Periods longer than the detail retention (for example 6 or 12 months) show totals and charts from daily counts; lists, top lists and message details cover only the detail retention.</li>
           <li>Keep personal data only as long as you need it (GDPR, storage limitation). Clients with stricter contracts can get a shorter value per tenant.</li>
         </ul>
+      </div>
+    </div>
+  </section>
+  <section id="v-privacy" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Data subject requests</h2>
+        <p class="muted" style="margin-top:0">Find, export or delete everything Watchpost holds about one person: an e-mail address (Email Security) or a user name (Symantec Endpoint). Daily counts hold no personal data and stay.</p>
+        <form id="pvForm" class="form" onsubmit="return false" autocomplete="off">
+          <label>Scope</label><select name="scope" style="justify-self:start"><option value="client">Selected client</option><option value="*">All clients</option></select>
+          <label>Address or user</label><input name="q" placeholder="name@example.com or DOMAIN\name">
+          <label></label>
+          <div class="row"><button type="button" class="btn" id="pvSearch">Search</button><button type="button" class="btn sec" id="pvExport">Export (JSON)</button>
+            <button type="button" class="btn danger" id="pvDelete">Delete…</button></div>
+        </form>
+        <div id="pvMsg"></div>
+        <div class="scroll"><table id="pvTable"></table></div>
+        <p class="muted" style="font-size:12px">Each search, export and deletion is written to the audit log with a fingerprint of the address, never the address itself. Data that is still in the Data Feed (last 7 days) can come back on the next collection; repeat the deletion after a week if needed.</p>
+      </div>
+      <div class="card">
+        <h2>Audit log</h2>
+        <p class="muted" style="margin-top:0">Changes to settings, and who viewed or exported personal data. Retention: Settings › Data retention.</p>
+        <div class="scroll" style="max-height:640px"><table id="auTable"></table></div>
       </div>
     </div>
   </section>
@@ -487,7 +514,65 @@ const HR = {
   "Showing demo data (the collector has not run yet).": "Prikazani su demo podaci (kolektor još nije pokrenut).",
   "6 months": "6 mjeseci",
   "12 months": "12 mjeseci",
+  "Privacy": "Privatnost",
+  "pseudonymise addresses, user names and subjects": "pseudonimiziraj adrese, korisnička imena i predmete poruka",
+  "Recommended when the report goes beyond the client's IT team": "Preporučeno kad izvještaj ide izvan IT tima klijenta",
+  "pseudonymised": "pseudonimizirano",
   "Data retention": "Retencija podataka",
+  "Audit log": "Zapisnik (audit)",
+  "Privacy": "Privatnost",
+  "Data subject requests": "Zahtjevi ispitanika",
+  "Find, export or delete everything Watchpost holds about one person: an e-mail address (Email Security) or a user name (Symantec Endpoint). Daily counts hold no personal data and stay.": "Pronađite, izvezite ili obrišite sve što Watchpost čuva o jednoj osobi: e-mail adresu (Email Security) ili korisničko ime (Symantec Endpoint). Dnevne brojke ne sadrže osobne podatke i ostaju.",
+  "Scope": "Opseg",
+  "Selected client": "Odabrani klijent",
+  "All clients": "Svi klijenti",
+  "Address or user": "Adresa ili korisnik",
+  "Search": "Traži",
+  "Export (JSON)": "Izvoz (JSON)",
+  "Delete…": "Obriši…",
+  "Each search, export and deletion is written to the audit log with a fingerprint of the address, never the address itself. Data that is still in the Data Feed (last 7 days) can come back on the next collection; repeat the deletion after a week if needed.": "Svaka pretraga, izvoz i brisanje upisuju se u zapisnik s otiskom adrese, nikad sa samom adresom. Podaci koji su još u Data Feedu (zadnjih 7 dana) mogu se vratiti pri sljedećem prikupljanju; po potrebi ponovite brisanje nakon tjedan dana.",
+  "Changes to settings, and who viewed or exported personal data. Retention: Settings › Data retention.": "Izmjene postavki te tko je pregledao ili izvezao osobne podatke. Retencija: Postavke › Retencija podataka.",
+  "Platform": "Platforma",
+  "Records": "Zapisa",
+  "Found {n} records.": "Pronađeno zapisa: {n}.",
+  "Nothing found.": "Ništa nije pronađeno.",
+  "Deleted {n} records.": "Obrisano zapisa: {n}.",
+  "Permanently delete all data about “{q}” ({scope})? Daily counts stay. This cannot be undone.": "Trajno obrisati sve podatke o „{q}” ({scope})? Dnevne brojke ostaju. To se ne može poništiti.",
+  "To confirm, type the address or user name again:": "Za potvrdu ponovno upišite adresu ili korisničko ime:",
+  "Actor": "Tko",
+  "Action": "Radnja",
+  "Detail": "Detalj",
+  "No entries.": "Nema zapisa.",
+  "clicks": "klikova",
+  "privacy search": "pretraga ispitanika",
+  "privacy export": "izvoz za ispitanika",
+  "privacy delete": "brisanje za ispitanika",
+  "view message": "pregled poruke",
+  "message search": "pretraga poruka",
+  "view SES event": "pregled SES događaja",
+  "view SES incident": "pregled SES incidenta",
+  "retention settings": "postavke retencije",
+  "mail settings": "postavke slanja",
+  "new mail certificate": "novi certifikat za slanje",
+  "mail test": "test slanja",
+  "manual send": "ručno slanje",
+  "manual report": "ručni izvještaj",
+  "connection test": "test veze",
+  "manual collection": "ručno prikupljanje",
+  "SES connection test": "SES test veze",
+  "SES manual collection": "SES ručno prikupljanje",
+  "client created": "novi klijent",
+  "client updated": "izmjena klijenta",
+  "client deleted": "brisanje klijenta",
+  "tenant created": "novi tenant",
+  "tenant updated": "izmjena tenanta",
+  "tenant deleted": "brisanje tenanta",
+  "schedule created": "novi raspored",
+  "schedule updated": "izmjena rasporeda",
+  "schedule deleted": "brisanje rasporeda",
+  "migration": "migracija",
+  "raw records": "sirovih zapisa",
+  "who changed settings and who viewed or exported personal data": "tko je mijenjao postavke i tko je pregledao ili izvezao osobne podatke",
   "days of detail data (messages, incidents, clicks); empty = global setting": "dana detaljnih podataka (poruke, incidenti, klikovi); prazno = globalna postavka",
   "global": "globalno",
   "global ({n} days)": "globalno ({n} dana)",
@@ -1015,10 +1100,10 @@ function reportForm() {
   const ins = checked("rIn"), outs = checked("rOut");
   return { ...fd, tenant_id: TEN(), id: f.id.value || null,
     in_domains: ins.length === allBoxes("rIn") ? null : ins, out_domains: outs.length === allBoxes("rOut") ? null : outs,
-    enabled: true };
+    pseudonymize: f.pseudonymize.checked ? 1 : 0, enabled: true };
 }
 function reportQuery(d) {
-  const q = { t: TEN(), lang: d.lang || LANG };
+  const q = { t: TEN(), lang: d.lang || LANG, pseudo: d.pseudonymize ? 1 : 0 };
   if (d.period_kind === "range") { if (!d.from) return null; q.from = isoToHr(d.from); if (d.to) q.to = isoToHr(d.to); }
   else { q.kind = d.period_kind; q.days = d.period_days; }
   if (d.in_domains) q.in = d.in_domains.join(",");
@@ -1038,7 +1123,7 @@ async function loadReport() {
   $("#rJobs").innerHTML = th(["Name", "Period / format", "Schedule", "Next", "Last", ""]) +
     (jobs.jobs.map(j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc((j.in_domains ? t("in") + ": " + j.in_domains.join(", ") : t("all inbound")) + " · " + (j.out_domains ? t("out") + ": " + j.out_domains.join(", ") : t("all outbound")))}</span>
         ${j.recipients.length ? `<br><span class="muted">${t("to")}: ${esc(j.recipients.join(", "))}</span>` : ""}</td>
-      <td>${per(j)}<br><span class="muted">${fmtName[j.fmt]} · ${langName[j.lang] || "English"}</span></td><td>${when(j)}</td><td>${dt(j.next_run_at)}</td>
+      <td>${per(j)}<br><span class="muted">${fmtName[j.fmt]} · ${langName[j.lang] || "English"}${j.pseudonymize ? " · " + t("pseudonymised") : ""}</span></td><td>${when(j)}</td><td>${dt(j.next_run_at)}</td>
       <td>${dt(j.last_run_at)}<br><span class="muted">${esc(j.last_status || "")}</span>${j.last_files.map(f => `<br><a href="/reports/${f.split("/").map(encodeURIComponent).join("/")}" target="_blank">${esc(f.split("/").pop())}</a>`).join("")}</td>
       <td style="white-space:nowrap"><button class="linkbtn" data-run="${j.id}">${t("Run now")}</button><br>${j.recipients.length ? `<button class="linkbtn" data-send="${j.id}">${t("Send now")}</button><br>` : ""}<button class="linkbtn" data-edit="${j.id}">${t("Edit")}</button><br><button class="linkbtn" data-del="${j.id}">${t("Delete")}</button></td></tr>`).join("") ||
      `<tr><td colspan="6" class="muted">${t("No scheduled reports yet.")}</td></tr>`);
@@ -1062,7 +1147,7 @@ function editJob(j) {
   const f = $("#rForm").elements;
   f.id.value = j.id; f.name.value = j.name; f.period_kind.value = j.period_kind; f.period_days.value = j.period_days;
   f.fmt.value = j.fmt; f.freq.value = j.freq; f.weekday.value = j.weekday; f.monthday.value = j.monthday; f.hour.value = j.hour;
-  f.recipients.value = j.recipients.join(", "); f.lang.value = j.lang || "en";
+  f.recipients.value = j.recipients.join(", "); f.lang.value = j.lang || "en"; f.pseudonymize.checked = !!j.pseudonymize;
   chkList("rIn", DOMAINS.inbound, j.in_domains); chkList("rOut", DOMAINS.outbound, j.out_domains);
   fillSelects(); $("#rSave").dataset.edit = "1"; $("#rSave").textContent = t("Save changes"); $("#rCancel").classList.remove("hidden");
   note("#rMsg", t("Editing schedule “{n}”.", {n: j.name}), true);
@@ -1234,22 +1319,55 @@ async function postConfirm(url, body) {
 }
 window.postConfirm = postConfirm; window.loadRetentionInfo = loadRetentionInfo; window.retGlobal = k => RET ? RET.values[k] : null;
 $("#retSave").onclick = async () => {
-  const e = $("#retForm").elements, body = {}; ["esc_detail", "esc_agg", "ses_detail", "ses_agg"].forEach(k => body[k] = +e[k].value);
+  const e = $("#retForm").elements, body = {}; ["esc_detail", "esc_agg", "ses_detail", "ses_agg", "audit"].forEach(k => body[k] = +e[k].value);
   const r = await postConfirm("/api/retention/save", body); if (r.cancelled) return;
   if (r.error) return note("#retMsg", r.error, false);
   RET = r.retention; loadRetention(); note("#retMsg", t("Saved."), true);
 };
 $("#retDefaults").onclick = () => { const e = $("#retForm").elements; if (RET) Object.entries(RET.defaults).forEach(([k, v]) => { if (e[k]) e[k].value = v; }); };
 
+// ---------------- Privacy: data subject requests and audit log ----------------
+const pvScope = () => $("#pvForm").elements.scope.value === "*" ? "*" : (window.CUR_CLIENT || "");
+const pvLabel = k => ({messages: "messages", clicks: "clicks", incidents: "incidents", raw: "raw records", events: "events", devices: "devices"}[k] || k);
+function pvRender(r, deleted) {
+  const rows = (r.tenants || []).filter(x => Object.values(x.data).some(v => v));
+  $("#pvTable").innerHTML = rows.length ? th(["Platform", "Tenant", "Records"]) + rows.map(x => `<tr><td>${x.platform === "esc" ? "Email Security" : "Symantec Endpoint"}</td>
+      <td>${esc(x.name)} <span class="muted">${esc(x.tenant)}</span></td><td>${Object.entries(x.data).filter(([, v]) => v).map(([k, v]) => `${nf(v)} ${esc(t(pvLabel(k)))}`).join(" · ")}</td></tr>`).join("") : "";
+  note("#pvMsg", deleted ? t("Deleted {n} records.", {n: nf(r.total)}) : r.total ? t("Found {n} records.", {n: nf(r.total)}) : t("Nothing found."), true);
+}
+async function loadPrivacy() {
+  const d = await (await fetch("/api/audit?limit=300", { headers: { "X-ESC-Lang": LANG } })).json();
+  $("#auTable").innerHTML = (d.rows || []).length ? th(["Time", "Actor", "Tenant", "Action", "Detail"]) + d.rows.map(r => `<tr><td class="nw">${dt(r.ts)}</td><td>${esc(r.actor || "")}</td>
+      <td>${esc(r.tenant_id || "")}</td><td>${esc(t(r.action || ""))}</td><td class="trunc" title="${esc(r.detail || "")}">${esc(r.detail || "")}</td></tr>`).join("")
+    : `<tr><td class="muted">${t("No entries.")}</td></tr>`;
+}
+$("#pvSearch").onclick = async () => {
+  const q = $("#pvForm").elements.q.value.trim();
+  const r = await (await fetch(`/api/privacy/search?${new URLSearchParams({c: pvScope(), q})}`, { headers: { "X-ESC-Lang": LANG } })).json();
+  if (r.error) { $("#pvTable").innerHTML = ""; return note("#pvMsg", r.error, false); }
+  pvRender(r); loadPrivacy();
+};
+$("#pvExport").onclick = () => { const q = $("#pvForm").elements.q.value.trim(); if (!q) return;
+  location.href = `/api/privacy/export?${new URLSearchParams({c: pvScope(), q, lang: LANG})}`; setTimeout(loadPrivacy, 1500); };
+$("#pvDelete").onclick = async () => {
+  const q = $("#pvForm").elements.q.value.trim(); if (!q) return;
+  const scope = $("#pvForm").elements.scope.selectedOptions[0].text;
+  const typed = prompt(t("Permanently delete all data about “{q}” ({scope})? Daily counts stay. This cannot be undone.", {q, scope}) + "\n\n" + t("To confirm, type the address or user name again:"));
+  if (typed === null) return;
+  const r = await post("/api/privacy/delete", {c: pvScope(), q, confirm: typed.trim()});
+  if (r.error) return note("#pvMsg", r.error, false);
+  pvRender(r, true); loadPrivacy();
+};
+
 const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
-                  report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention };
+                  report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy };
 function show(v) {
   view = v;
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
   document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
   if (v !== "overview") $("#banner").classList.add("hidden");
-  const noPeriod = ["report", "tenants", "mail", "retention"].includes(v);
+  const noPeriod = ["report", "tenants", "mail", "retention", "privacy"].includes(v);
   ["#days", "#dir"].forEach(x => $(x).classList.toggle("hidden", noPeriod));
   $("#dom").classList.toggle("hidden", noPeriod || +($("#dom").dataset.n || 0) < 2);
   try { localStorage.setItem("esc-view", v); } catch {}

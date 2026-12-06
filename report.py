@@ -12,6 +12,7 @@ import base64
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -63,6 +64,59 @@ def set_lang(lang):
     _ctx.lang = norm_lang(lang)
 
 
+# ---------------- pseudonymisation (GDPR art. 25 and 32) ----------------
+# Per schedule: addresses and user names are masked, subjects hidden, user folders in file paths masked.
+# Domains, counts, threat names and device names stay, so the report keeps its value for the client.
+
+def set_pseudo(on):
+    _ctx.pseudo = bool(on)
+
+
+def pseudo_on():
+    return getattr(_ctx, "pseudo", False)
+
+
+def _mask(v):
+    return (v[:1] + "***") if v else v
+
+
+def p_addr(v):
+    """a.smith@example.com -> a***@example.com"""
+    if not pseudo_on() or not v:
+        return v
+    v = str(v)
+    if "@" in v:
+        local, dom = v.rsplit("@", 1)
+        return f"{_mask(local)}@{dom}"
+    return _mask(v)
+
+
+def p_addrs(values):
+    return [p_addr(x) for x in values]
+
+
+def p_user(v):
+    """DOMAIN\\john -> DOMAIN\\j***; john@example.com -> j***@example.com; john -> j***"""
+    if not pseudo_on() or not v or v == "-":
+        return v
+    v = str(v)
+    if "\\" in v:
+        dom, name = v.rsplit("\\", 1)
+        return f"{dom}\\{_mask(name)}"
+    return p_addr(v)
+
+
+def p_subject(v):
+    return tr("hidden") if pseudo_on() and v else v
+
+
+def p_path(v):
+    """Masks the user folder in Windows, macOS and Linux paths."""
+    if not pseudo_on() or not v:
+        return v
+    return re.sub(r"(?i)([\\/](?:users|home|documents and settings)[\\/])[^\\/]+", r"\1***", str(v))
+
+
 T = {
     "en": {
         "summary": "In the period {period}, {total} messages were processed. {detected} ({detected_pct}) were detected as spam, "
@@ -92,6 +146,7 @@ T = {
                   "The Data Feed does not report whether a message has since been released or deleted.",
         "q_none": "No messages were placed in admin quarantine in this period.",
         "d": "d", "h": "h", "min": "min",
+        "hidden": "(hidden)", "pseudo_note": "Addresses, user names and subjects are pseudonymised in this report.",
     },
     "hr": {
         "summary": "U razdoblju {period} obrađeno je {total} poruka. Detektirano je {detected} ({detected_pct}) poruka sa spamom, "
@@ -121,6 +176,7 @@ T = {
                   "Data Feed ne javlja je li poruka u međuvremenu puštena ili obrisana.",
         "q_none": "U razdoblju nijedna poruka nije stavljena u admin karantenu.",
         "d": "d", "h": "h", "min": "min",
+        "hidden": "(skriveno)", "pseudo_note": "Adrese, korisnička imena i predmeti poruka u ovom su izvještaju pseudonimizirani.",
     },
 }
 CAT_LABEL = {"en": {}, "hr": {"Other": "Ostalo", "Clean": "Čisto"}}
@@ -373,8 +429,8 @@ def render_html(d, client_name="", logo_src=None, lang="en"):
         parts += [
             f'<tr><td style="padding:10px 0 4px;font:14px/1.5 {FONT};color:{C["ink"]}">{_e(intro)}</td></tr>',
             _table([tr("h_time"), tr("h_sender"), tr("h_recip"), tr("h_subject"), tr("h_reason"), tr("h_age")],
-                   [(fmt_short_dt(x["ts"]), _short(x["env_from"], 40),
-                     _short(", ".join(json.loads(x["env_to"] or "[]")), 40), _short(x["subject"], 50),
+                   [(fmt_short_dt(x["ts"]), _short(p_addr(x["env_from"]), 40),
+                     _short(", ".join(p_addrs(json.loads(x["env_to"] or "[]"))), 40), _short(p_subject(x["subject"]), 50),
                      _short(x["reason"] or x["action"] or cat_label(x["category"]), 40), fmt_age(d["generated"] - x["ts"]))
                     for x in q["rows"]], align_left=5, small=True, nowrap=(0, 5)),
             f'<tr><td style="padding:6px 0 0;font:12px/1.45 {FONT};color:{C["muted"]}">{_e(tr("q_note"))}</td></tr>',
@@ -384,13 +440,13 @@ def render_html(d, client_name="", logo_src=None, lang="en"):
     parts += [
         _section(tr("s3")),
         f'<tr><td style="padding:12px 0 0;font:600 14px {FONT};color:{C["dark"]}">{_e(tr("t_ext"))}</td></tr>',
-        _table([tr("h_sender"), tr("h_msgs")], [(s, fmt_n(n)) for s, n in d["top_ext"]]),
+        _table([tr("h_sender"), tr("h_msgs")], [(p_addr(s), fmt_n(n)) for s, n in d["top_ext"]]),
         f'<tr><td style="padding:14px 0 0;font:600 14px {FONT};color:{C["dark"]}">{_e(tr("t_spam"))}</td></tr>',
-        _table([tr("h_sender"), tr("h_msgs")], [(s, fmt_n(n)) for s, n in d["top_spam"]]),
+        _table([tr("h_sender"), tr("h_msgs")], [(p_addr(s), fmt_n(n)) for s, n in d["top_spam"]]),
         f'<tr><td style="padding:14px 0 0;font:600 14px {FONT};color:{C["dark"]}">{_e(tr("t_recips"))}</td></tr>',
-        _table([tr("h_recip"), tr("h_msgs")], [(s, fmt_n(n)) for s, n in d["top_recips"]]),
+        _table([tr("h_recip"), tr("h_msgs")], [(p_addr(s), fmt_n(n)) for s, n in d["top_recips"]]),
         f'<tr><td style="padding:14px 0 0;font:600 14px {FONT};color:{C["dark"]}">{_e(tr("t_attacked"))}</td></tr>',
-        _table([tr("h_recip"), tr("h_msgs")], [(s, fmt_n(n)) for s, n in d["top_attacked"]]),
+        _table([tr("h_recip"), tr("h_msgs")], [(p_addr(s), fmt_n(n)) for s, n in d["top_attacked"]]),
         _section(tr("s4")),
         _table([tr("h_check"), tr("h_failed"), tr("h_share_in")], [
             ("SPF", fmt_n(d["auth"]["spf"]), fmt_pct(d["auth"]["spf"], d["inbound"])),
@@ -426,7 +482,7 @@ def render_html(d, client_name="", logo_src=None, lang="en"):
 </td></tr>
 <tr><td style="padding:0 24px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(parts)}</table></td></tr>
 <tr><td style="padding:16px 24px;border-top:1px solid {C["light"]};font:11.5px {FONT};color:{C["muted"]}">
-  {_e(tr("footer", when=fmt_dt(d["generated"])))}<br>{_e(branding.footer())}
+  {_e(tr("footer", when=fmt_dt(d["generated"])))}<br>{_e(tr("pseudo_note")) + "<br>" if pseudo_on() else ""}{_e(branding.footer())}
 </td></tr>
 </table></td></tr></table>
 </body></html>"""
@@ -489,7 +545,8 @@ def logo_data_uri(cfg):
     return branding.logo_data_uri(cfg)
 
 
-def generate(t, start, end, pdf=False, logo_src=None, in_domains=None, out_domains=None, html_file=True, lang="en"):
+def generate(t, start, end, pdf=False, logo_src=None, in_domains=None, out_domains=None, html_file=True, lang="en",
+             pseudo=False):
     """t = tenant row from tenants. Returns (data, html, html_path_or_None, pdf_path_or_None)."""
     cfg = load_cfg()
     con = tenants.connect_tenant(t)
@@ -497,7 +554,11 @@ def generate(t, start, end, pdf=False, logo_src=None, in_domains=None, out_domai
     d = build(con, start, end, own, in_domains, out_domains)
     con.close()
     lang = norm_lang(lang)
-    body = render_html(d, t["name"], logo_src if logo_src is not None else logo_data_uri(cfg), lang)
+    set_pseudo(pseudo)
+    try:
+        body = render_html(d, t["name"], logo_src if logo_src is not None else logo_data_uri(cfg), lang)
+    finally:
+        set_pseudo(False)
     out_dir = os.path.join(REPORT_DIR, t["id"])
     os.makedirs(out_dir, exist_ok=True)
     name = f"{tr('file', lang)}_{t['id']}_{datetime.fromtimestamp(start):%Y%m%d}-{datetime.fromtimestamp(end - 1):%Y%m%d}"

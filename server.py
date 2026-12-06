@@ -384,6 +384,18 @@ class Handler(BaseHTTPRequestHandler):
         data = i18n.apply(data, self.lang())
         self.send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
 
+    def audit_read(self, t, action, detail=""):
+        """Audit of reads of personal data (who opened which record). The record id, not its content, is stored."""
+        try:
+            ctl = tenants.control()
+            try:
+                tenants.audit(ctl, t["id"] if t is not None else None, action, str(detail)[:120], self.actor())
+                ctl.commit()
+            finally:
+                ctl.close()
+        except Exception:  # noqa: BLE001 - auditing must not break reading
+            pass
+
     def send_text(self, code, msg):
         self.send(code, i18n.text(msg, self.lang()).encode("utf-8"), "text/plain; charset=utf-8")
 
@@ -416,6 +428,36 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [dict(tenants.public(t), running=t["id"] in RUNNING) for t in tenants.list_all(ctl)]
                 self.send_json({"tenants": rows, "key_source": secretbox.key_source(),
                                 "crypto_ok": secretbox.AESGCM is not None})
+            finally:
+                ctl.close()
+            return
+        if url.path in ("/api/privacy/search", "/api/privacy/export", "/api/audit"):
+            import privacy
+            ctl = tenants.control()
+            try:
+                one = lambda k: (q.get(k) or [""])[0]  # noqa: E731
+                cid = "" if one("c") in ("", "*") else one("c")
+                if url.path == "/api/audit":
+                    lim = min(max(int(one("limit") or 200), 1), 1000)
+                    rows = ctl.execute("SELECT ts, actor, tenant_id, action, detail FROM audit ORDER BY id DESC LIMIT ?", (lim,))
+                    self.send_json({"rows": [dict(r) for r in rows]})
+                    return
+                if url.path == "/api/privacy/search":
+                    res, err = privacy.search(ctl, cid, one("q"), self.actor())
+                    self.send_json({"error": err}, 400) if err else self.send_json(res)
+                    return
+                res, err = privacy.export(ctl, cid, one("q"), self.actor())
+                if err:
+                    self.send_text(400, err)
+                    return
+                body = json.dumps(res, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="watchpost-export-{res["exported_at"]}.json"')
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
             finally:
                 ctl.close()
             return
@@ -492,7 +534,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 pdf = url.path == "/report.pdf"
                 _, body, html_path, pdf_path = report.generate(t, start, end, pdf=pdf, in_domains=ind, out_domains=outd,
-                                                              lang=self.lang())
+                                                              lang=self.lang(), pseudo=(q.get("pseudo") or [""])[0] == "1")
                 if pdf:
                     if not pdf_path:
                         self.send_text(500, "PDF not created: " + (report.PDF_ERROR or "unknown reason"))
@@ -510,6 +552,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             con = tenants.connect_tenant(t) if t is not None else esc_db.connect()
             try:
+                if url.path == "/api/message":
+                    self.audit_read(t, "view message", (q.get("ref") or [""])[0])
+                elif url.path == "/api/messages" and (q.get("q") or [""])[0]:
+                    self.audit_read(t, "message search", "text query")
                 self.send_json(getattr(Api(con, q, t), ROUTES[url.path])())
             except Exception as e:  # noqa: BLE001
                 self.send_json({"error": str(e)}, 500)
@@ -539,7 +585,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             pdf = path == "/report.pdf"
             lang = (q.get("lang") or [""])[0] or self.lang()
-            _, body, _, pdf_path = ses_report.generate(ctl, c, start, end, pdf=pdf, lang=lang)
+            _, body, _, pdf_path = ses_report.generate(ctl, c, start, end, pdf=pdf, lang=lang,
+                                                       pseudo=(q.get("pseudo") or [""])[0] == "1")
         finally:
             ctl.close()
         if not pdf:
@@ -596,6 +643,12 @@ class Handler(BaseHTTPRequestHandler):
                     if data.get("confirm_shrink"):
                         retention.apply_all(ctl, force=True)
                     self.send_json({"ok": True, "tenant": tenants.public(t)})
+                return
+            if url.path == "/api/privacy/delete":
+                import privacy
+                cid = "" if data.get("c") in (None, "", "*") else str(data.get("c"))
+                res, err = privacy.delete(ctl, cid, data.get("q"), data.get("confirm"), self.actor())
+                self.send_json({"error": err}, 400) if err else self.send_json(dict(res, ok=True))
                 return
             if url.path == "/api/retention/save":
                 import retention

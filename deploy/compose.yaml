@@ -1,6 +1,6 @@
-# Watchpost: web sučelje + worker. Sučelje NEMA prijavu: na http://<poslužitelj>:8765 pustite samo
-# administratorsku mrežu (VLAN / vatrozid).
-# Verzija s Entra prijavom (oauth2-proxy), ako zatreba: compose.entra.yaml
+# Watchpost: web console + worker. The console has NO login: expose http://<server>:8765 only to
+# the admin network (VLAN / firewall).
+# Variant with Entra ID login (oauth2-proxy), if needed: compose.entra.yaml
 #   sudo docker compose up -d --build
 name: watchpost
 
@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
     command: ["python", "scheduler.py", "--loop"]
     environment:
-      WATCHPOST_COLLECT_EVERY: "1"                 # automatsko dohvaćanje uključeno; učestalost po klijentu u konzoli
+      WATCHPOST_COLLECT_EVERY: "1"                 # automatic collection on; frequency per tenant in the console
       GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}
       GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
       GRAPH_SENDER: ${GRAPH_SENDER}
