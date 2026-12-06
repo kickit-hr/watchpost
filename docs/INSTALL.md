@@ -1,0 +1,179 @@
+# Installing Watchpost
+
+Watchpost is a personal side project, provided as-is without support or warranty (see the README). Test it in your
+environment before you rely on it.
+
+- [Requirements](#requirements)
+- [Install with Docker](#install-with-docker)
+- [First start and the setup wizard](#first-start-and-the-setup-wizard)
+- [Access to the console](#access-to-the-console)
+- [Connect Symantec Email Security.cloud](#connect-symantec-email-securitycloud)
+- [Connect Symantec Endpoint Security](#connect-symantec-endpoint-security)
+- [Outgoing mail](#outgoing-mail)
+- [Backup and restore](#backup-and-restore)
+- [Run without Docker](#run-without-docker)
+
+## Requirements
+
+- Docker Engine 24+ with Compose v2 (Linux, Synology Container Manager, or Docker Desktop for a test), amd64 or arm64.
+- About 1 GB RAM and a few GB of disk per client; size depends on mail volume and retention.
+- Outbound HTTPS (443), directly or through a proxy, to the services you use:
+
+| Service | Host |
+| --- | --- |
+| Email Security.cloud Data Feeds | `datafeeds.emailsecurity.symantec.com` |
+| Symantec Endpoint Security (ICDm) | `api.sep.securitycloud.symantec.com` (US), `api.sep.eu.securitycloud.symantec.com` (EU) |
+| Microsoft 365 mail (optional) | `login.microsoftonline.com`, `graph.microsoft.com` |
+| SMTP mail (optional) | your SMTP server |
+
+- A correct clock (NTP). API sign-ins fail when the clock is several minutes off.
+
+## Install with Docker
+
+```sh
+mkdir watchpost && cd watchpost
+curl -fsSLO https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/.env.example
+```
+
+Edit `.env`:
+
+| Setting | What to enter |
+| --- | --- |
+| `WATCHPOST_VERSION` | the release to run, e.g. `1.0.0` (avoid `latest` in production) |
+| `WATCHPOST_PUBLIC_HOST` | the host name or IP you type in the browser; other `Host` headers are refused |
+| `WATCHPOST_BIND`, `WATCHPOST_PORT` | listen address and port, default `0.0.0.0:8765` |
+| `TZ` | time zone for report schedules, e.g. `Europe/Berlin` |
+| `PUID`, `PGID` | owner of `./data` and `./secrets` on the host (`id -u`, `id -g`); on Synology the user that owns the shared folder |
+| `WATCHPOST_PROXY` | outbound proxy, if required |
+
+Start it:
+
+```sh
+docker compose up -d
+docker compose logs -f web     # Ctrl+C to leave the log
+```
+
+Two containers run from the same image: `web` (console) and `worker` (collection, retention, scheduled reports).
+
+On first start the log shows that a master key was created in `./secrets/master_key`. It encrypts every stored
+password and API secret. **Copy it to a safe place now, apart from the data backup.**
+
+To build the image yourself instead of pulling it: `docker compose -f compose.yaml -f compose.build.yaml up -d --build`
+from a clone of the repository (`deploy/` folder).
+
+## First start and the setup wizard
+
+Open `http://<WATCHPOST_PUBLIC_HOST>:8765`. On a new installation the setup wizard opens:
+
+1. **Check the environment**: folders, master key, disk, PDF browser, connections, clock. Red lines must be fixed;
+   yellow connection lines matter only for the platforms you use. *Create test PDF* proves that PDF reports work.
+2. **Organisation and logo**: your name, website, colour, report footer and logo (PNG recommended; e-mail clients do
+   not show SVG).
+3. **Outgoing mail**: SMTP or Microsoft 365, or skip and only download reports.
+4. **First client and tenant**: a client is the organisation a report is for; add its Email Security and/or Endpoint
+   tenant, *Test connection*, then *Collect now*.
+5. **First report schedule**: weekly or monthly, format, language, recipients, pseudonymisation.
+
+Everything can be changed later under Settings. The wizard can be opened again from Settings › Status › About.
+
+## Access to the console
+
+This version has **no login**. Anyone who can reach the port can see all data and change all settings.
+
+- Expose the port only to an admin network (VLAN, firewall rule, VPN). Never publish it to the internet.
+- Or put the optional login in front: set `WATCHPOST_BIND=127.0.0.1`, create `./secrets/auth_client_secret` and
+  `./secrets/auth_cookie_secret` (`openssl rand -base64 32 | tr -- '+/' '-_'`), fill the `AUTH_*` values in `.env`
+  (for Entra ID: an app registration with redirect URI `https://<WATCHPOST_PUBLIC_HOST>/oauth2/callback`) and run
+  `docker compose --profile auth up -d`. Put an HTTPS reverse proxy in front of port 4180 (Synology DSM 7: Control
+  Panel › Login Portal › Advanced › Reverse Proxy).
+
+## Connect Symantec Email Security.cloud
+
+Watchpost reads the **Email Data Feeds** (ETDR). You need:
+
+1. An Email Threat Detection and Response (ETDR) subscription for the domain.
+2. In the Email Security.cloud portal: **Platform › Email Data Feed Settings** turned on. The feed only contains data
+   from that moment on and keeps about 7 days, so collect regularly.
+3. A dedicated portal user for Watchpost with the **View Statistics** right for ETDR (add Click-time and Isolation if
+   you use them) and nothing else. Do not reuse a personal admin account.
+
+In Watchpost: Settings › Clients (add the client), then Settings › Email Security tenants: user name, password,
+collection interval, *Test connection*, *Collect now*. If the feed returns only isolation records and no messages,
+the Data Feed setting or the View Statistics right is missing.
+
+## Connect Symantec Endpoint Security
+
+Watchpost uses the ICDm REST API with read-only rights.
+
+1. Sign in to the Endpoint Security console of the tenant (`sep.securitycloud.symantec.com`, EU:
+   `sep.eu.securitycloud.symantec.com`) with an Administrator role.
+2. **Integration › Client Applications › Add Client Application**, a name such as `watchpost-read-only`.
+3. Grant only view/read rights for events (Event Search), incidents (needs SES Complete) and devices. Do not grant
+   commands, policies, quarantine or any manage/delete right.
+4. Save, then **⋯ › Client Secret** and copy the **OAuth Credentials** value. Store it in a password manager.
+5. In Watchpost: Settings › Symantec Endpoint tenants: region (US/EU from the console address), the OAuth
+   credentials, *Test connection*, *Collect now*.
+
+The API allows 500 event searches per hour per tenant, shared with other integrations of that tenant; Watchpost
+stays below a configurable budget (default 200 per hour). To revoke access, delete the client application.
+
+## Outgoing mail
+
+Settings › Outgoing mail; one setting for the whole installation.
+
+**SMTP**: server, port, STARTTLS or SSL/TLS, user and password (stored encrypted), or no login for an internal relay.
+For Microsoft 365 over SMTP: `smtp.office365.com`, STARTTLS, port 587, SMTP AUTH enabled on the mailbox.
+
+**Microsoft 365 (Graph, recommended)**: the app sends as one mailbox only, with a certificate instead of a secret.
+
+1. Settings › Outgoing mail › Microsoft 365 › *Generate certificate*, then download `watchpost-mailer.cer`.
+2. Download `Setup-WatchpostMailer.ps1` (setup wizard, step 3, or `tools/` in the repository) and run it in
+   PowerShell 7 with the modules `Microsoft.Graph.Applications` and `ExchangeOnlineManagement`, as an admin who may
+   create app registrations and manage Exchange:
+
+   ```powershell
+   .\Setup-WatchpostMailer.ps1 -Mailbox reports@example.com -CertFile .\watchpost-mailer.cer -WhatIf
+   .\Setup-WatchpostMailer.ps1 -Mailbox reports@example.com -CertFile .\watchpost-mailer.cer -TestOtherMailbox someone@example.com
+   ```
+
+   It creates the Entra app with the certificate (no API permission in Entra), sets `CustomAttribute10` on the
+   sender mailbox (refuses if it is already used), creates a management scope and assigns **Application Mail.Send**
+   limited to that scope (Exchange Online RBAC for Applications), then tests it.
+   **Risk:** it changes one attribute of the named mailbox and adds an app, a scope and a role assignment.
+   **Rollback:** `.\Setup-WatchpostMailer.ps1 -Mailbox reports@example.com -Remove`.
+3. Enter the printed Tenant ID and Client ID and the sender address, *Save and test connection*, then send a test
+   message. Exchange applies the new right within 30 minutes to 2 hours.
+
+Do not add `Mail.Send` as an application permission in Entra: it would allow sending as every mailbox and makes the
+Exchange scope pointless. Renew the certificate before it expires (the home page warns 30 days ahead): generate a
+new one, run the script again with the new `.cer`.
+
+*Automatic sending* must be switched on in Outgoing mail before schedules send e-mail; until then reports are only
+stored and can be downloaded.
+
+## Backup and restore
+
+Back up two things, separately:
+
+| What | Where | Contains |
+| --- | --- | --- |
+| Data | `./data` | SQLite databases (settings, encrypted credentials, collected data), reports, logo, logs |
+| Master key | `./secrets/master_key` | the key for the encrypted credentials |
+
+For a consistent copy stop the stack first (`docker compose stop`), or use a file-system snapshot (Btrfs, ZFS).
+Restore: put both back, check the owner (`PUID`/`PGID`), `docker compose up -d`. Without the master key the data is
+readable, but every stored password and API secret must be entered again.
+
+## Run without Docker
+
+Python 3.12+, the `cryptography` package and Chromium or Microsoft Edge for PDF reports:
+
+```sh
+pip install -r requirements.txt
+python server.py                      # console on http://127.0.0.1:8765, also runs schedules
+```
+
+Data goes to `%LOCALAPPDATA%\watchpost` on Windows or `./data` elsewhere (`WATCHPOST_DATA_DIR`), the master key to
+`master.key` in the data folder. Without Docker the scheduler runs inside the console process, so schedules run only
+while it is running. For a quick look without any credentials: `python demo_data.py` and `python ses_demo.py`.

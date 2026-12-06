@@ -9,8 +9,8 @@ Self-hosted security reporting for **Symantec Email Security.cloud** and **Syman
 > may get an answer, or not. It comes without warranty or liability, see sections 7 and 8 of the
 > [Apache License 2.0](LICENSE). Test it before you rely on it.
 
-> Status: preparing the first public release. Full installation docs and the first-run wizard are on the way.
-> The console has **no login yet**: expose port 8765 only to your admin network.
+> The console has **no login** in this version: expose port 8765 only to your admin network, or use the optional
+> login profile. See [docs/INSTALL.md](docs/INSTALL.md#access-to-the-console).
 
 ## Run with Docker
 
@@ -22,10 +22,16 @@ curl -fsSL -o .env https://raw.githubusercontent.com/kickit-hr/watchpost/main/de
 docker compose up -d
 ```
 
-Open `http://<server>:8765` and add tenants, mail and report schedules in the console. On first start a master key is
+Open `http://<server>:8765`; a setup wizard guides through the first steps. On first start a master key is
 created in `./secrets/master_key`: **back it up separately from `./data`**. Images: `ghcr.io/kickit-hr/watchpost`
 (linux/amd64, linux/arm64). Optional login in front of the console: `docker compose --profile auth up -d`
 (oauth2-proxy, Entra ID or any OIDC provider; see comments in `compose.yaml` and `.env.example`).
+
+## Documentation
+
+- [Installation](docs/INSTALL.md): Docker, setup wizard, Email Security.cloud and Endpoint access, mail, backup
+- [Upgrading](docs/UPGRADE.md), [Changelog](CHANGELOG.md)
+- [Privacy and GDPR](PRIVACY.md), [Security policy](SECURITY.md)
 
 ## Quick look with demo data (no credentials needed)
 

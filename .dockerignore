@@ -9,3 +9,5 @@ config.json
 .env
 *.bat
 *.md
+!static/chart.LICENSE.md
+!static/fonts/LICENSE.md
