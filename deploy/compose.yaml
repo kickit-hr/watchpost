@@ -1,0 +1,42 @@
+# Watchpost: web sučelje + worker. Sučelje NEMA prijavu: na http://<poslužitelj>:8765 pustite samo
+# administratorsku mrežu (VLAN / vatrozid).
+# Verzija s Entra prijavom (oauth2-proxy), ako zatreba: compose.entra.yaml
+#   sudo docker compose up -d --build
+name: watchpost
+
+services:
+  web:
+    build: { context: .., platforms: ["linux/amd64"] }
+    image: watchpost:latest
+    restart: unless-stopped
+    environment:
+      WATCHPOST_SCHEDULER: "0"
+      WATCHPOST_ALLOWED_HOSTS: ${WATCHPOST_PUBLIC_HOST}
+      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
+      GRAPH_SENDER: ${GRAPH_SENDER}
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/data
+    secrets: [esc_master_key, graph_mailer.key, graph_mailer.crt]
+
+  worker:
+    image: watchpost:latest
+    depends_on: [web]
+    restart: unless-stopped
+    command: ["python", "scheduler.py", "--loop"]
+    environment:
+      WATCHPOST_COLLECT_EVERY: "1"                 # automatsko dohvaćanje uključeno; učestalost po klijentu u konzoli
+      GRAPH_TENANT_ID: ${GRAPH_TENANT_ID}
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID}
+      GRAPH_SENDER: ${GRAPH_SENDER}
+      WATCHPOST_MAIL_ENABLED: ${WATCHPOST_MAIL_ENABLED:-0}
+    volumes:
+      - ./data:/data
+    secrets: [esc_master_key, graph_mailer.key, graph_mailer.crt]
+
+secrets:
+  esc_master_key: { file: ./secrets/esc_master_key }
+  graph_mailer.key: { file: ./secrets/graph_mailer.key }
+  graph_mailer.crt: { file: ./secrets/graph_mailer.crt }

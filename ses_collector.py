@@ -1,0 +1,583 @@
+"""Kolektor za Symantec Endpoint Security (SES / ICDm) Cloud API.
+
+    python ses_collector.py                         # jedan prolaz za sve klijente sa SES vjerodajnicom
+    python ses_collector.py --tenant acme         # samo jedan klijent
+    python ses_collector.py --tenant acme --reset 72   # događaji od zadnja 72 h
+    python ses_collector.py --tenant acme --test  # samo token + 1 uređaj
+
+API (apidocs.securitycloud.symantec.com, kategorija Endpoint Security, stanje 04.12.2026):
+  * token: POST /v1/oauth2/tokens, Authorization: Basic <OAuth Credentials>, grant_type=client_credentials, 3600 s
+  * događaji: POST /v1/event-search (product SAEP, feature_name, Lucene query, start/end_date, limit, next),
+    najviše 10 000 događaja po pretrazi, kvota 500 zahtjeva/h PO KLIJENTU (dijele je sve integracije klijenta)
+  * incidenti: POST /v1/incidents (SES Complete, start_date najviše 30 dana unatrag, limit do 2000), kvota 1000/h
+  * uređaji: GET /v1/devices?limit=&offset=, kvota 5000/h
+Vjerodajnica (OAuth Credentials) se po klijentu sprema šifrirano (AES-GCM, AAD "<id>:ses") u control.sqlite.
+"""
+import argparse
+import base64
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+import esc_collector
+import secretbox
+import ses_db
+import tenants
+
+REGIONS = {"us": "https://api.sep.securitycloud.symantec.com",
+           "eu": "https://api.sep.eu.securitycloud.symantec.com",
+           "in": "https://api.sep.in.securitycloud.symantec.com"}
+CONSOLES = {"us": "https://sep.securitycloud.symantec.com",
+            "eu": "https://sep.eu.securitycloud.symantec.com",
+            "in": "https://sep.in.securitycloud.symantec.com"}
+COLLECT_CHOICES = (5, 15, 30, 60, 180, 360, 1440, 0)
+# Koliko event-search zahtjeva na sat smijemo potrošiti (od 500 koje klijent dijeli sa SIEM-om i drugim alatima).
+EVENT_BUDGET = int(os.environ.get("SES_EVENT_BUDGET", "200"))
+EVENT_PAGE = 1000
+EVENT_MAX = 10000              # API ne vraća više od 10 000 događaja po pretrazi
+WINDOW_MAX = 6 * 3600          # najdulji prozor jedne pretrage (s)
+OVERLAP = 5 * 60               # preklapanje s prošlim prolazom (kasno indeksirani događaji)
+LAG = 60                       # ne tražimo zadnju minutu
+DEVICES_EVERY = 6 * 3600
+INCIDENTS_RETRY_NO_LICENCE = 24 * 3600
+DATEFMT = "%Y-%m-%dT%H:%M:%S.000Z"
+log = esc_collector.log
+
+CONFIG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ses_tenant (
+    id TEXT PRIMARY KEY,              -- oznaka SES tenanta (AAD za vjerodajnicu = "<id>:ses")
+    client_id TEXT NOT NULL,          -- klijent (tablica client); klijent može imati više SES tenanata
+    name TEXT NOT NULL,
+    region TEXT DEFAULT 'eu',
+    cred_enc TEXT,                    -- AES-GCM (secretbox)
+    enabled INTEGER DEFAULT 1,
+    collect_every INTEGER DEFAULT 15, -- minuta; 0 = ručno
+    query TEXT DEFAULT '',            -- dodatni Lucene filtar za event-search (prazno = sve)
+    customer_note TEXT,               -- npr. Customer ID / Environment ID (nije tajna)
+    data_dir TEXT,                    -- samo za tenant iz migracije (baza ostaje gdje je bila)
+    last_collect_at INTEGER, last_collect_status TEXT, last_ok_at INTEGER,
+    incidents_status TEXT,            -- ok / no_licence / greška
+    created_at INTEGER, updated_at INTEGER
+);
+"""
+PUBLIC = ("id", "client_id", "name", "region", "enabled", "collect_every", "query", "customer_note", "last_collect_at",
+          "last_collect_status", "last_ok_at", "incidents_status", "updated_at")
+SES_DIR = os.path.join(tenants.esc_db.DATA_DIR, "ses")
+
+
+class SesError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status = status
+
+
+# ---------------- SES tenanti (control.sqlite) ----------------
+
+def _ensure(ctl):
+    ctl.executescript(CONFIG_SCHEMA)
+    _migrate(ctl)
+
+
+def _migrate(ctl):
+    """Prethodna verzija: tablica ses_config (jedan SES po ESC tenantu). Prepisuje se u ses_tenant istog id-a,
+    baza ostaje u mapi ESC tenanta, vjerodajnica se ne dira (isti AAD). ses_config ostaje radi rollbacka."""
+    if not ctl.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ses_config'").fetchone():
+        return
+    for c in ctl.execute("SELECT * FROM ses_config").fetchall():
+        if ctl.execute("SELECT 1 FROM ses_tenant WHERE id=?", (c["tenant_id"],)).fetchone():
+            continue
+        t = tenants.get(ctl, c["tenant_id"])
+        if t is None:
+            continue
+        ctl.execute("""INSERT INTO ses_tenant(id, client_id, name, region, cred_enc, enabled, collect_every, query, customer_note,
+                       data_dir, last_collect_at, last_collect_status, last_ok_at, incidents_status, created_at, updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (c["tenant_id"], t["client_id"] or t["id"], t["name"], c["region"], c["cred_enc"], c["enabled"],
+                     c["collect_every"], c["query"], c["customer_note"], tenants.tenant_dir(t), c["last_collect_at"],
+                     c["last_collect_status"], c["last_ok_at"], c["incidents_status"], c["created_at"], int(time.time())))
+        tenants.audit(ctl, c["tenant_id"], "migracija", "SES postavke -> samostalni SES tenant")
+    ctl.commit()
+
+
+def get_config(ctl, sid):
+    _ensure(ctl)
+    return ctl.execute("SELECT * FROM ses_tenant WHERE id=?", (sid,)).fetchone()
+
+
+def all_configs(ctl):
+    _ensure(ctl)
+    return {r["id"]: r for r in ctl.execute("SELECT * FROM ses_tenant ORDER BY name")}
+
+
+def list_for_client(ctl, cid):
+    _ensure(ctl)
+    return ctl.execute("SELECT * FROM ses_tenant WHERE client_id=? ORDER BY name", (cid,)).fetchall()
+
+
+def public(c):
+    if c is None:
+        return {"configured": False}
+    d = {k: c[k] for k in PUBLIC}
+    d["tenant_id"] = c["id"]
+    d["configured"] = bool(c["cred_enc"])
+    d["has_credentials"] = bool(c["cred_enc"])
+    d["console"] = CONSOLES.get(c["region"])
+    return d
+
+
+def norm_credentials(v):
+    """Prihvaća 'OAuth Credentials' iz konzole (s ili bez 'Basic ') ili 'client_id:client_secret'."""
+    v = re.sub(r"\s+", "", str(v or ""))
+    if v.lower().startswith("basic"):
+        v = v[5:]
+    if ":" in v:
+        v = base64.b64encode(v.encode()).decode()
+    return v
+
+
+def save_config(ctl, sid, data, actor="lokalno"):
+    """Stvara ili ažurira SES tenant. data: client_id, name, region, credentials, collect_every, query, ..."""
+    _ensure(ctl)
+    sid = str(sid or "").strip().lower()
+    if not tenants.ID_RE.match(sid):
+        return None, "Oznaka tenanta: 2-31 znak, mala slova, brojke i crtica (npr. acme)."
+    existing = get_config(ctl, sid)
+    if data.get("is_new") and existing:
+        return None, f"Tenant s oznakom '{sid}' već postoji."
+    client_id = str(data.get("client_id") or (existing["client_id"] if existing else "")).strip().lower()
+    if not tenants.get_client(ctl, client_id):
+        return None, "Odabrani klijent ne postoji."
+    name = str(data.get("name") or (existing["name"] if existing else "")).strip()
+    if not name:
+        return None, "Upišite naziv tenanta."
+    region = str(data.get("region") or "eu").lower()
+    if region not in REGIONS:
+        return None, "Nepoznata regija (us / eu / in)."
+    try:
+        every = int(data.get("collect_every", 15))
+    except (TypeError, ValueError):
+        every = -1
+    if every not in COLLECT_CHOICES:
+        return None, "Neispravna učestalost dohvaćanja."
+    now = int(time.time())
+    fields = dict(client_id=client_id, name=name[:120], region=region, enabled=int(bool(data.get("enabled", True))),
+                  collect_every=every, query=str(data.get("query") or "").strip()[:500],
+                  customer_note=str(data.get("customer_note") or "").strip()[:200], updated_at=now)
+    cred = norm_credentials(data.get("credentials"))
+    if cred:
+        fields["cred_enc"] = secretbox.encrypt(cred, f"{sid}:ses")
+    if existing:
+        sets = ", ".join(f"{k}=?" for k in fields)
+        ctl.execute(f"UPDATE ses_tenant SET {sets} WHERE id=?", (*fields.values(), sid))
+    else:
+        fields.update(id=sid, created_at=now)
+        ctl.execute(f"INSERT INTO ses_tenant({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))})",
+                    tuple(fields.values()))
+    tenants.audit(ctl, sid, "SES tenant" + (" (novi)" if not existing else ""), "nova vjerodajnica" if cred else "", actor)
+    ctl.commit()
+    return get_config(ctl, sid), None
+
+
+def delete_config(ctl, sid, actor="lokalno", remove_data=True):
+    """Briše SES tenant: zapis, šifriranu vjerodajnicu i (osim za tenant iz migracije) njegovu bazu."""
+    _ensure(ctl)
+    st = get_config(ctl, sid)
+    if st is None:
+        return
+    for suf in ("", "-wal", "-shm"):
+        p = db_path(st) + suf
+        if remove_data and os.path.exists(p):
+            os.remove(p)
+    if not st["data_dir"] and remove_data:
+        d = os.path.realpath(os.path.join(SES_DIR, sid))
+        if d.startswith(os.path.realpath(SES_DIR) + os.sep):
+            import shutil
+            shutil.rmtree(d, ignore_errors=True)
+    ctl.execute("DELETE FROM ses_tenant WHERE id=?", (sid,))
+    try:
+        ctl.execute("DELETE FROM ses_config WHERE tenant_id=?", (sid,))   # stara tablica (rollback)
+    except sqlite3.OperationalError:
+        pass
+    tenants.audit(ctl, sid, "SES tenant obrisan", st["name"], actor)
+    ctl.commit()
+
+
+def mark(ctl, sid, status, ok=False, incidents_status=None):
+    now = int(time.time())
+    ctl.execute("UPDATE ses_tenant SET last_collect_at=?, last_collect_status=?, last_ok_at=CASE WHEN ? THEN ? ELSE last_ok_at END,"
+                " incidents_status=COALESCE(?, incidents_status) WHERE id=?",
+                (now, str(status)[:300], int(ok), now, incidents_status, sid))
+    ctl.commit()
+
+
+def collect_due(cfg, now=None):
+    if not cfg or not cfg["enabled"] or not cfg["cred_enc"] or not cfg["collect_every"]:
+        return False
+    return (now or time.time()) - (cfg["last_collect_at"] or 0) >= cfg["collect_every"] * 60 - 30
+
+
+def db_path(st):
+    """st = redak ses_tenant."""
+    return os.path.join(st["data_dir"] or os.path.join(SES_DIR, st["id"]), "ses.sqlite")
+
+
+def connect_tenant(t):
+    return ses_db.connect(db_path(t))
+
+
+# ---------------- HTTP klijent ----------------
+
+_TOKENS = {}  # (tenant, region) -> (token, expires_at); samo u memoriji procesa
+
+
+class Client:
+    def __init__(self, tid, region, credentials, con=None):
+        self.tid, self.base = tid, os.environ.get("SES_BASE_URL") or REGIONS[region]  # SES_BASE_URL samo za test
+        self.key = (tid, region)
+        self.auth = "Basic " + credentials
+        self.con = con
+        self.requests = 0
+        self.prog = {}
+        proxy = esc_collector.global_settings().get("proxy")
+        handlers = []
+        if proxy:
+            p = proxy if "://" in proxy else "http://" + proxy
+            handlers.append(urllib.request.ProxyHandler({"https": p, "http": p}))
+        self.opener = urllib.request.build_opener(*handlers)
+
+    def progress(self, **kw):
+        """Stanje prikupljanja u ses_state['progress'] (vidi ga i drugi proces: web <-> worker); obnavlja i lock."""
+        if self.con is None:
+            return
+        self.prog.update(kw, requests=self.requests, updated=int(time.time()))
+        ses_db.set_state(self.con, "progress", json.dumps(self.prog))
+        if self.prog.get("running"):
+            ses_db.set_state(self.con, "lock_until", int(time.time()) + 900)
+        self.con.commit()
+
+    def _http(self, method, path, headers, body=None):
+        req = urllib.request.Request(self.base + path, data=body, method=method,
+                                     headers={"Accept": "application/json", "User-Agent": "watchpost/0.1", **headers})
+        try:
+            with self.opener.open(req, timeout=120) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def token(self, force=False):
+        tok = _TOKENS.get(self.key)
+        if tok and not force and tok[1] - 300 > time.time():
+            return tok[0]
+        status, body = self._http("POST", "/v1/oauth2/tokens",
+                                  {"Authorization": self.auth, "Content-Type": "application/x-www-form-urlencoded"},
+                                  b"grant_type=client_credentials")
+        if status != 200:
+            raise SesError(status, {401: "token odbijen: kriva vjerodajnica ili kriva regija",
+                                    403: "token odbijen: aplikacija nema prava",
+                                    429: "kvota za token je potrošena"}.get(status, f"token: HTTP {status}"))
+        d = json.loads(body)
+        _TOKENS[self.key] = (d["access_token"], time.time() + int(d.get("expires_in") or 3600))
+        return d["access_token"]
+
+    def call(self, method, path, payload=None, quota=None):
+        """quota: ključ brojača zahtjeva (npr. 'es') za praćenje satne kvote."""
+        if quota and self.con is not None:
+            if used(self.con, quota) >= budget(quota):
+                raise SesError(429, f"lokalni limit {budget(quota)}/h za {quota} je dosegnut, nastavak u idućem satu")
+            count(self.con, quota)
+        for attempt in (1, 2):
+            hdr = {"Authorization": "Bearer " + self.token(force=attempt == 2)}
+            body = None
+            if payload is not None:
+                hdr["Content-Type"] = "application/json"
+                body = json.dumps(payload).encode()
+            status, data = self._http(method, path, hdr, body)
+            self.requests += 1
+            if status == 401 and attempt == 1:
+                continue
+            break
+        if status >= 400:
+            msg = {401: "neovlašteno (token)", 403: "nema prava ili licence", 429: "kvota API-ja je potrošena",
+                   400: "neispravan zahtjev"}.get(status, "greška")
+            detail = data[:200].decode("utf-8", "replace") if data else ""
+            raise SesError(status, f"{path}: HTTP {status} {msg} {detail}".strip())
+        return json.loads(data) if data and data.strip() else {}
+
+
+# ---------------- satna kvota (brojač u ses_state) ----------------
+
+BUDGETS = {"es": EVENT_BUDGET, "inc": 300, "dev": 1000}
+
+
+def budget(k):
+    return BUDGETS.get(k, 100)
+
+
+def _hour():
+    return int(time.time() // 3600)
+
+
+def used(con, k):
+    v = ses_db.get_state(con, f"q_{k}", "")
+    h, _, n = v.partition(":")
+    return int(n) if h == str(_hour()) else 0
+
+
+def count(con, k):
+    ses_db.set_state(con, f"q_{k}", f"{_hour()}:{used(con, k) + 1}")
+    con.commit()
+
+
+# ---------------- dohvaćanje ----------------
+
+def _fmt(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).strftime(DATEFMT)
+
+
+def search_window(cl, con, start, end, query, depth=0):
+    """Jedan vremenski prozor, sve stranice. Ako ima više od 10 000 događaja, prozor se dijeli."""
+    payload = {"product": "SAEP", "feature_name": "ALL", "start_date": _fmt(start), "end_date": _fmt(end),
+               "limit": EVENT_PAGE}
+    if query:
+        payload["query"] = query
+    n = 0
+    nxt = None
+    first = True
+    while True:
+        if nxt is not None:
+            payload["next"] = nxt
+        d = cl.call("POST", "/v1/event-search", payload, quota="es")
+        total = int(d.get("total") or 0)
+        if first and total > EVENT_MAX and end - start > 300 and depth < 8:
+            mid = start + (end - start) // 2
+            return (search_window(cl, con, start, mid, query, depth + 1)
+                    + search_window(cl, con, mid, end, query, depth + 1))
+        first = False
+        evs = d.get("events") or []
+        now = int(time.time())
+        new = 0
+        for ev in evs:
+            new += ses_db.ingest_event(con, ev, now)
+        n += new
+        con.commit()
+        cl.progress(events_seen=cl.prog.get("events_seen", 0) + len(evs), events_new=cl.prog.get("events_new", 0) + new,
+                    window_total=total)
+        nxt = d.get("next")
+        if not evs or nxt in (None, "", 0) or len(evs) < EVENT_PAGE:
+            break
+    return n
+
+
+def collect_events(cl, con, query="", reset_hours=None, initial_hours=24):
+    now = int(time.time()) - LAG
+    cursor = int(ses_db.get_state(con, "events_to", "0") or 0)
+    if reset_hours is not None:
+        start = now - int(float(reset_hours) * 3600)
+    elif cursor:
+        start = cursor - OVERLAP
+    else:
+        start = now - initial_hours * 3600
+    start = max(start, now - 30 * 86400)
+    total = 0
+    cl.progress(phase="events", range_from=start, range_to=now)
+    while start < now:
+        end = min(start + WINDOW_MAX, now)
+        cl.progress(window_from=start, window_to=end)
+        total += search_window(cl, con, start, end, query)
+        ses_db.set_state(con, "events_to", end)
+        con.commit()
+        cl.progress(cursor=end)
+        start = end
+    return total
+
+
+def collect_incidents(cl, con):
+    now = int(time.time())
+    start = now - 30 * 86400 + 3600
+    nxt, n = 0, 0
+    for _ in range(20):
+        d = cl.call("POST", "/v1/incidents", {"start_date": _fmt(start), "end_date": _fmt(now), "limit": 2000, "next": nxt},
+                    quota="inc")
+        items = d.get("incidents") or []
+        cl.progress(phase="incidents", incidents=n + len(items))
+        for inc in items:
+            n += ses_db.ingest_incident(con, inc)
+        con.commit()
+        nxt = d.get("next")
+        if not items or not nxt:
+            break
+    return n
+
+
+def collect_devices(cl, con):
+    off, n = 0, 0
+    seen = []
+    for _ in range(200):
+        d = cl.call("GET", f"/v1/devices?limit=1000&offset={off}", quota="dev")
+        items = d.get("devices") or []
+        cl.progress(phase="devices", devices=n + len(items))
+        for dev in items:
+            n += ses_db.ingest_device(con, dev)
+            seen.append(str(dev.get("id")))
+        con.commit()
+        off += len(items)
+        if not items or off >= int(d.get("total") or 0):
+            break
+    if seen and off >= int(d.get("total") or 0):  # cijeli popis: uklanjamo uređaje kojih više nema
+        con.execute(f"DELETE FROM ses_device WHERE id NOT IN ({', '.join('?' * len(seen))})", seen)
+    ses_db.set_state(con, "devices_at", int(time.time()))
+    con.commit()
+    return n
+
+
+def _lock(con, seconds=900):
+    con.execute("BEGIN IMMEDIATE")
+    until = int(ses_db.get_state(con, "lock_until", "0") or 0)
+    if until > time.time():
+        con.execute("ROLLBACK")
+        return False
+    ses_db.set_state(con, "lock_until", int(time.time()) + seconds)
+    con.execute("COMMIT")
+    return True
+
+
+def _unlock(con):
+    ses_db.set_state(con, "lock_until", 0)
+    con.commit()
+
+
+def collect_tenant(t, cfg, reset_hours=None, force_devices=False):
+    """t = cfg = redak ses_tenant (t ostaje zbog kompatibilnosti potpisa)."""
+    """Jedan prolaz za jednog klijenta. Vraća (opis, ok, incidents_status)."""
+    if not cfg or not cfg["cred_enc"]:
+        return "nedostaje SES vjerodajnica", False, None
+    try:
+        cred = secretbox.decrypt(cfg["cred_enc"], f"{t['id']}:ses")
+    except secretbox.SecretError as e:
+        return str(e), False, None
+    con = connect_tenant(t)
+    if not _lock(con):
+        con.close()
+        return "prikupljanje već traje", False, None
+    cl = Client(t["id"], cfg["region"], cred, con)
+    parts, ok, inc_status, recs = [], True, None, 0
+    started = int(time.time())
+    cl.progress(running=1, started=started, phase="token", events_seen=0, events_new=0, window_total=0,
+                cursor=int(ses_db.get_state(con, "events_to", "0") or 0) or None, finished=None, message=None)
+    try:
+        try:
+            n = collect_events(cl, con, cfg["query"] or "", reset_hours)
+            recs += n
+            parts.append(f"događaji: {n} novih")
+        except SesError as e:
+            ok = False
+            parts.append(f"događaji: {e}")
+            if e.status in (401,) or str(e).startswith("token"):
+                raise
+        retry_inc = cfg["incidents_status"] != "no_licence" or time.time() - int(
+            ses_db.get_state(con, "incidents_try", "0") or 0) > INCIDENTS_RETRY_NO_LICENCE
+        if retry_inc:
+            ses_db.set_state(con, "incidents_try", int(time.time()))
+            try:
+                n = collect_incidents(cl, con)
+                parts.append(f"incidenti: {n}")
+                inc_status = "ok"
+            except SesError as e:
+                if e.status == 403:
+                    inc_status = "no_licence"
+                    parts.append("incidenti: nema prava ili SES Complete licence")
+                else:
+                    ok = False
+                    inc_status = "greška"
+                    parts.append(f"incidenti: {e}")
+        if force_devices or time.time() - int(ses_db.get_state(con, "devices_at", "0") or 0) > DEVICES_EVERY:
+            try:
+                n = collect_devices(cl, con)
+                parts.append(f"uređaji: {n}")
+            except SesError as e:
+                ok = False
+                parts.append(f"uređaji: {e}")
+        ses_db.apply_retention(con)
+    except SesError as e:
+        ok = False
+        parts = [str(e)]
+    except urllib.error.URLError as e:
+        ok = False
+        parts.append(f"mrežna greška: {e.reason}")
+    finally:
+        msg = "; ".join(parts)
+        cl.progress(running=0, phase="done", finished=int(time.time()), message=msg[:300], ok=int(ok))
+        con.execute("INSERT INTO ses_run(kind, started_at, status, records, requests, note) VALUES (?,?,?,?,?,?)",
+                    ("collect", started, "ok" if ok else "greška", recs, cl.requests, msg[:500]))
+        _unlock(con)
+        con.close()
+    return msg, ok, inc_status
+
+
+def test_connection(region, credentials):
+    """Token + jedan uređaj. Ne troši kvotu event-searcha. Vraća (status, poruka)."""
+    if region not in REGIONS:
+        return 0, "Nepoznata regija (us / eu / in)."
+    cl = Client("test", region, credentials)
+    try:
+        cl.token(force=True)
+        d = cl.call("GET", "/v1/devices?limit=1")
+        return 200, f"veza uspješna: token OK, uređaja {d.get('total', '?')}"
+    except SesError as e:
+        return e.status, str(e)
+    except urllib.error.URLError as e:
+        return 0, f"mrežna greška: {e.reason}"
+
+
+def run_one(ctl, st, reset_hours=None, force_devices=False):
+    """st = redak ses_tenant (ili oznaka)."""
+    cfg = get_config(ctl, st if isinstance(st, str) else st["id"])
+    if cfg is None:
+        return "SES tenant ne postoji"
+    msg, ok, inc = collect_tenant(cfg, cfg, reset_hours, force_devices)
+    mark(ctl, cfg["id"], msg, ok, inc)
+    log(f"[{cfg['id']}/ses] {msg}")
+    return msg
+
+
+def collect_all(ctl):
+    """Za worker: SES tenanti kojima je došlo vrijeme prema njihovoj učestalosti."""
+    for st in all_configs(ctl).values():
+        if collect_due(st):
+            try:
+                run_one(ctl, st)
+            except Exception as e:  # noqa: BLE001
+                log(f"[{st['id']}/ses] greška: {e}")
+                mark(ctl, st["id"], f"greška: {e}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Kolektor Symantec Endpoint Security (ICDm) API")
+    ap.add_argument("--tenant", help="oznaka SES tenanta (zadano: svi)")
+    ap.add_argument("--reset", type=float, metavar="SATI")
+    ap.add_argument("--test", action="store_true")
+    args = ap.parse_args()
+    ctl = tenants.control()
+    rows = [get_config(ctl, args.tenant)] if args.tenant else list(all_configs(ctl).values())
+    rows = [r for r in rows if r]
+    if not rows:
+        sys.exit("Nema SES tenanata.")
+    for st in rows:
+        if not st["cred_enc"]:
+            print(f"[{st['id']}] nema SES vjerodajnice")
+            continue
+        if args.test:
+            print(st["id"], test_connection(st["region"], secretbox.decrypt(st["cred_enc"], f"{st['id']}:ses")))
+        else:
+            run_one(ctl, st, args.reset, force_devices=True)
+    ctl.close()
+
+
+if __name__ == "__main__":
+    main()

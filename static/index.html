@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchpost</title>
+<link rel="icon" href="favicon.ico">
+<script src="chart.umd.min.js"></script>
+<link rel="stylesheet" href="platforms.css">
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --ink: #1b2430; --muted: #5f6b7a; --line: #e2e7ee;
+    --head: #0F172A; --accent: #1E293B;
+    --c-malware: #d1242f; --c-phish: #e8710a; --c-spam: #c9a400; --c-policy: #8250df; --c-other: #8c959f; --c-clean: #2da44e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--head); color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+  header h1 img { height: 28px; width: auto; display: block; }
+  header h1 span { padding-left: 12px; border-left: 1px solid rgba(255,255,255,.3); }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button { background: transparent; border: 0; color: #c9d4e5; padding: 7px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  nav button.on, nav button:hover { background: rgba(255,255,255,.12); color: #fff; }
+  .ctrl { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  @media (min-width: 1100px) { header { flex-wrap: nowrap; } }
+  .dd { position: relative; }
+  .ddb { background: transparent; border: 0; color: #c9d4e5; padding: 7px 12px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
+  .ddb.on, .ddb:hover, .dd.open > .ddb { background: rgba(255,255,255,.12); color: #fff; }
+  .ddb .car { font-size: 11px; opacity: .8; }
+  .ddb.gear { font-size: 16px; padding: 4px 10px; }
+  .ddm { display: none; position: absolute; top: calc(100% + 4px); left: 0; min-width: 190px; background: #fff; border-radius: 8px;
+         box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px; z-index: 20; }
+  .ctrl .ddm { left: auto; right: 0; }
+  .dd.open > .ddm { display: block; }
+  .ddm button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--ink); padding: 8px 10px;
+                border-radius: 6px; font: inherit; cursor: pointer; white-space: nowrap; }
+  .ddm button:hover, .ddm button.on { background: #eef3f9; color: var(--accent); }
+  .ddsep { border-top: 1px solid var(--line); margin: 4px 0; }
+  .ddlbl { padding: 6px 10px 2px; font-size: 12px; color: var(--muted); }
+  .ddm button.ddl.on::after { content: "✓"; float: right; color: var(--accent); }
+  .ddrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; color: var(--muted); }
+  nav button[data-v] { white-space: nowrap; }
+  select, input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  header select { appearance: none; -webkit-appearance: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23c9d4e5'/%3E%3C/svg%3E") no-repeat right 10px center / 7px 4px;
+    color: #c9d4e5; border: 0; border-radius: 6px; padding: 7px 28px 7px 12px; cursor: pointer; font: inherit; }
+  header select:hover, header select:focus { background-color: rgba(255,255,255,.12); color: #fff; outline: none; }
+  header select option { color: var(--ink); background: #fff; }
+  main { padding: 20px; max-width: 1400px; margin: 0 auto; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  main > section > * + * { margin-top: 16px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
+  .toolbar input { min-width: 200px; flex: 1 1 200px; max-width: 320px; }
+  .toolbar .count { margin-left: auto; color: var(--muted); }
+  td.nw, th { white-space: nowrap; }
+  td.trunc { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.trunc.w { max-width: 320px; }
+  .qw .big { font-size: 30px; font-weight: 650; line-height: 1.1; }
+  .qw .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+  .qw .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--muted); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  .kpi { cursor: pointer; border-top: 4px solid var(--line); }
+  .kpi .v { font-size: 26px; font-weight: 650; }
+  .kpi .l { color: var(--muted); font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #f1f5fb; }
+  .scroll { max-height: 560px; overflow: auto; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .mono { font-family: Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filters input { min-width: 180px; }
+  button.btn { font: inherit; padding: 6px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
+  .bar { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .bar .k { flex: 0 0 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .t { flex: 1; background: #edf1f6; border-radius: 4px; height: 16px; position: relative; }
+  .bar .f { display: block; background: var(--accent); height: 100%; border-radius: 4px; }
+  .bar .n { flex: 0 0 48px; text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--c-clean); font-weight: 600; } .bad { color: var(--c-malware); font-weight: 600; } .warn { color: var(--c-phish); font-weight: 600; }
+  #drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(760px, 100%); background: #fff; box-shadow: -8px 0 24px rgba(0,0,0,.15);
+            transform: translateX(105%); transition: transform .2s; overflow: auto; padding: 20px; z-index: 10; }
+  #drawer.open { transform: none; }
+  #drawer dl { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; margin: 0 0 16px; }
+  #drawer dt { color: var(--muted); } #drawer dd { margin: 0; word-break: break-word; }
+  pre { background: #f6f8fa; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; max-height: 360px; }
+  .banner { background: #fff8c5; border: 1px solid #e3d27a; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+  .hidden { display: none; }
+  .mgrp { display: contents; } .mgrp.hidden { display: none; }
+  #mForm div:not(.row) > input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+  .kv td { padding: 5px 10px 5px 0; vertical-align: top; } .kv code { word-break: break-all; }
+  ol.steps { margin: 0; padding-left: 20px; } ol.steps li { margin-bottom: 8px; }
+  .form { display: grid; grid-template-columns: 170px 1fr; gap: 10px 14px; align-items: start; }
+  .form > label { color: var(--muted); padding-top: 7px; }
+  .form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chk { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; max-height: 190px; overflow: auto;
+         border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  .chk label { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0 4px; }
+  button.btn.sec { background: #e8edf3; color: var(--ink); }
+  button.btn.danger { background: var(--c-malware); }
+  .msg { padding: 8px 12px; border-radius: 6px; margin-top: 10px; }
+  .msg.ok { background: #e6f4ea; color: #1e6b33; font-weight: 400; } .msg.err { background: #fde8e8; color: #9b1c1c; font-weight: 400; }
+  iframe.prev { width: 100%; height: 900px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  @media (max-width: 700px) { .form { grid-template-columns: 1fr; } .form > label { padding-top: 0; } }
+  @media (max-width: 700px) { .two { grid-template-columns: 1fr; } main { padding: 12px; } .ctrl { margin-left: 0; } }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="app">
+<aside id="side" data-dyn></aside>
+<div class="col">
+<header>
+  <h1 data-dyn><span id="pfTitle">Email Security.cloud</span></h1>
+  <nav id="nav">
+    <button data-v="overview" class="on">Pregled</button>
+    <div class="dd"><button type="button" class="ddb">Prijetnje <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="threats">Prijetnje</button><button data-v="clicks">Click-time</button><button data-v="auth">Autentikacija</button></div></div>
+    <div class="dd"><button type="button" class="ddb">Poruke <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="search">Pretraga poruka</button><button data-v="quarantine">Karantena</button><button data-v="top">Top liste</button></div></div>
+    <button data-v="report">Izvještaji</button>
+  </nav>
+  <div class="ctrl">
+    <select id="tenant" title="Klijent"></select>
+    <select id="dom" title="Domena" class="hidden"><option value="">Sve domene</option></select>
+    <select id="days" title="Razdoblje">
+      <option value="1">Zadnja 24 h</option><option value="7">7 dana</option>
+      <option value="30" selected>30 dana</option><option value="90">90 dana</option>
+    </select>
+    <select id="dir" title="Smjer">
+      <option value="all">Svi smjerovi</option><option value="in">Dolazno</option><option value="out">Odlazno</option>
+    </select>
+    <div class="dd"><button type="button" class="ddb">Postavke <span class="car">▾</span></button>
+      <div class="ddm"><button data-v="clients">Klijenti</button><button data-v="tenants">Email Security tenanti</button><button data-v="ses-settings">Symantec Endpoint tenanti</button><button data-v="mail">Slanje maila</button><button data-v="status">Status</button>
+        <div class="ddsep"></div><div class="ddlbl">Jezik</div>
+        <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
+        <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
+  </div>
+</header>
+
+<main>
+  <div id="banner" class="banner hidden"></div>
+
+  <section id="v-overview">
+    <div class="grid kpis" id="kpis"></div>
+    <div class="grid two">
+      <div class="card" style="grid-column: 1 / -1"><h2>Promet po danu i kategoriji</h2><div style="height:300px"><canvas id="ts"></canvas></div></div>
+      <div class="card"><h2>Udio kategorija</h2><div style="height:260px"><canvas id="pie"></canvas></div></div>
+      <div class="card qw"><h2>Admin karantena</h2><div id="ovQ"></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Najnoviji incidenti</h2><div class="scroll" style="max-height:340px"><table id="recentInc"></table></div></div>
+    </div>
+  </section>
+
+  <section id="v-threats" class="hidden">
+    <div class="card toolbar">
+      <select id="tCat"><option value="">Sve kategorije</option></select>
+      <select id="tSev"><option value="">Sve težine</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+    </div>
+    <div class="grid two">
+      <div class="card"><h2>Incidenti po servisu</h2><div id="tSvc"></div></div>
+      <div class="card"><h2>Top malware</h2><div id="tMal"></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Incidenti <span class="muted" id="tCount"></span></h2>
+        <div class="scroll"><table id="tTable"></table></div></div>
+    </div>
+  </section>
+
+  <section id="v-search" class="hidden">
+    <form class="card toolbar" id="sForm">
+      <input name="q" placeholder="Bilo što: adresa, predmet, IP, URL, hash">
+        <input name="sender" placeholder="Pošiljatelj">
+        <input name="recipient" placeholder="Primatelj">
+        <input name="subject" placeholder="Predmet">
+        <select name="category"><option value="">Sve kategorije</option></select>
+        <button class="btn">Traži</button>
+    </form>
+    <div class="card"><h2>Poruke <span class="muted" id="sCount"></span></h2><div class="scroll"><table id="sTable"></table></div></div>
+  </section>
+
+  <section id="v-quarantine" class="hidden">
+    <div class="card toolbar">
+      <select id="qKind"><option value="admin">Admin karantena (malware, phishing, pravila)</option><option value="spam">Spam karantena</option><option value="all">Sve karantenirane poruke</option></select>
+      <input id="qText" placeholder="Pošiljatelj, primatelj ili predmet">
+      <button class="btn" id="qGo">Traži</button>
+    </div>
+    <div class="grid kpis" id="qKpis"></div>
+    <div class="grid two">
+      <div class="card"><h2>Primatelji s najviše poruka u karanteni</h2><div id="qRcpt"></div></div>
+      <div class="card"><h2>O ovom prikazu</h2><p class="muted">Popis je iz Data Feeda: poruke koje je Email Security.cloud stavio u karantenu (akcija Quarantined ili AV Quarantine PEN ID). Feed ne javlja je li poruka kasnije puštena ili obrisana; puštanje se radi u portalu (Admin Quarantine).</p></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Poruke u karanteni <span class="muted" id="qCount"></span></h2><div class="scroll"><table id="qTable"></table></div></div>
+    </div>
+  </section>
+
+  <section id="v-top" class="hidden">
+    <div class="grid two">
+      <div class="card"><h2>Najnapadaniji primatelji (pogođeni: malware, phishing, policy, ostalo)</h2><div id="topRcpt"></div></div>
+      <div class="card"><h2>Domene pošiljatelja prijetnji</h2><div id="topDom"></div></div>
+      <div class="card"><h2>IP adrese pošiljatelja prijetnji</h2><div id="topIp"></div></div>
+      <div class="card"><h2>Države podrijetla prijetnji</h2><div id="topCty"></div></div>
+    </div>
+  </section>
+
+  <section id="v-clicks" class="hidden">
+    <div class="grid two">
+      <div class="card"><h2>Korisnici s najviše klikova</h2><div id="cUsers"></div></div>
+      <div class="card"><h2>Što je click-time</h2><p class="muted">Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.</p></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Klikovi</h2><div class="scroll"><table id="cTable"></table></div></div>
+    </div>
+  </section>
+
+  <section id="v-auth" class="hidden">
+    <div class="grid kpis" id="aKpis"></div>
+    <div class="card"><h2>Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom <span class="muted" id="aOwn"></span></h2>
+      <div class="scroll"><table id="aTable"></table></div></div>
+  </section>
+
+  <section id="v-status" class="hidden">
+    <div class="grid two">
+      <div class="card"><h2>Baza</h2><div id="stCounts"></div></div>
+      <div class="card"><h2>Pokretanja kolektora</h2><div class="scroll"><table id="stRuns"></table></div></div>
+    </div>
+  </section>
+
+  <section id="v-report" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Novi izvještaj <span class="muted" id="rTenant"></span></h2>
+        <form id="rForm" class="form" onsubmit="return false">
+          <input type="hidden" name="id">
+          <label>Razdoblje</label>
+          <div>
+            <div class="row"><label><input type="radio" name="period_kind" value="days" checked> Zadnjih</label>
+              <select name="period_days"><option>1</option><option selected>7</option><option>14</option><option>30</option><option>90</option></select> dana</div>
+            <div class="row"><label><input type="radio" name="period_kind" value="prev_week"> Prošli tjedan (pon–ned)</label></div>
+            <div class="row"><label><input type="radio" name="period_kind" value="prev_month"> Prošli mjesec</label></div>
+            <div class="row"><label><input type="radio" name="period_kind" value="range"> Od</label><input type="date" name="from"> do <input type="date" name="to">
+              <span class="muted">(samo za jednokratni izvještaj)</span></div>
+          </div>
+          <label>Dolazne domene<br><span class="muted" style="font-size:12px">primatelji</span></label>
+          <div><div class="chk" id="rIn"></div><div class="muted" style="font-size:12px">
+            <button type="button" class="linkbtn" data-all="rIn">sve</button>/<button type="button" class="linkbtn" data-none="rIn">ništa</button> · popis iz logova, zadnjih 90 dana</div></div>
+          <label>Odlazne domene<br><span class="muted" style="font-size:12px">pošiljatelji</span></label>
+          <div><div class="chk" id="rOut"></div><div class="muted" style="font-size:12px">
+            <button type="button" class="linkbtn" data-all="rOut">sve</button>/<button type="button" class="linkbtn" data-none="rOut">ništa</button></div></div>
+          <label>Format</label>
+          <div class="row"><label><input type="radio" name="fmt" value="html"> HTML</label><label><input type="radio" name="fmt" value="pdf"> PDF</label>
+            <label><input type="radio" name="fmt" value="both" checked> HTML + PDF</label></div>
+          <label>Raspored</label>
+          <div class="row">
+            <select name="freq"><option value="daily">Dnevno</option><option value="weekly" selected>Tjedno</option><option value="monthly">Mjesečno</option></select>
+            <select name="weekday"></select>
+            <select name="monthday"></select>
+            u <select name="hour"></select> h
+          </div>
+          <label>Jezik izvještaja</label>
+          <div class="row"><select name="lang" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div>
+          <label>Primatelji</label>
+          <div><input name="recipients" style="width:100%" placeholder="ime@klijent.hr, drugi@klijent.hr">
+            <div class="muted" style="font-size:12px" id="rMailInfo"></div></div>
+          <label>Naziv rasporeda</label>
+          <div><input name="name" style="width:100%" placeholder="npr. Tjedni izvještaj"></div>
+          <label></label>
+          <div class="row">
+            <button type="button" class="btn sec" id="rPreview">Prikaži</button>
+            <button type="button" class="btn sec" id="rPdf">Preuzmi PDF</button>
+            <button type="button" class="btn" id="rSave">Spremi i zakaži</button>
+            <button type="button" class="btn sec hidden" id="rCancel">Odustani od izmjene</button>
+          </div>
+        </form>
+        <div id="rMsg"></div>
+      </div>
+      <div class="card">
+        <h2>Zakazani izvještaji</h2>
+        <div class="scroll"><table id="rJobs"></table></div>
+      </div>
+      <div class="card hidden" id="rPrevCard" style="grid-column: 1 / -1"><h2>Pregled izvještaja</h2><iframe class="prev" id="rFrame" title="Pregled izvještaja"></iframe></div>
+    </div>
+  </section>
+
+  <section id="v-tenants" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Email Security tenanti</h2>
+        <div class="scroll"><table id="kTable"></table></div>
+        <p><button class="btn" id="kNew">Novi ESC tenant</button></p>
+        <p class="muted" id="kKey" style="font-size:12px"></p>
+      </div>
+      <div class="card">
+        <h2 id="kTitle">Novi ESC tenant</h2>
+        <form id="kForm" class="form" onsubmit="return false" autocomplete="off">
+          <label>Oznaka</label><div><input name="id" required placeholder="npr. acme" pattern="[a-z0-9][a-z0-9-]{1,30}"><div class="muted" style="font-size:12px">mala slova, brojke, crtica; ne mijenja se</div></div>
+          <label>Naziv</label><input name="name" required placeholder="Naziv d.o.o.">
+          <label>Klijent</label><select name="client_id" style="justify-self:start" data-not></select>
+          <label>ESC servisni korisnik</label><input name="esc_user" placeholder="svc-datafeed-api@klijent.hr" autocomplete="off">
+          <label>Lozinka</label><div><input name="esc_password" type="password" autocomplete="new-password" placeholder="">
+            <div class="muted" style="font-size:12px" id="kPwHint">Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.</div></div>
+          <label>Vlastite domene</label><input name="own_domains" placeholder="klijent.hr, klijent.com">
+          <label>Feedovi</label><input name="feeds" placeholder="all">
+          <label>Učestalost dohvaćanja</label><div><select name="collect_every">
+            <option value="5">svakih 5 min</option><option value="30">svakih 30 min</option><option value="60">svakih 60 min</option>
+            <option value="180">svaka 3 sata</option><option value="360">svakih 6 sati</option><option value="720">svakih 12 sati</option>
+            <option value="1440">svaka 24 sata</option><option value="0">ručno</option></select>
+            <div class="muted" style="font-size:12px">Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.</div></div>
+          <label>Aktivan</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="active" checked> prikupljati podatke</label>
+          <label></label>
+          <div class="row">
+            <button type="button" class="btn sec" id="kTest">Testiraj vezu</button>
+            <button type="button" class="btn" id="kSave">Spremi</button>
+            <button type="button" class="btn sec" id="kCollect">Prikupi sada</button>
+            <button type="button" class="btn danger hidden" id="kDelete">Obriši tenant</button>
+            <select id="kReset" title="Kod prvog prikupljanja ili ponovnog postavljanja kursora"><option value="">bez reseta</option><option value="24">reset 24 h</option><option value="72">reset 3 dana</option><option value="168">reset 7 dana</option></select>
+          </div>
+        </form>
+        <div id="kMsg"></div>
+      </div>
+    </div>
+  </section>
+  <section id="v-mail" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Slanje maila</h2>
+        <p class="muted" style="margin-top:0">Zajednička postavka za cijelu aplikaciju: vrijedi za sve klijente i sve zakazane izvještaje.</p>
+        <div id="mLegacy"></div>
+        <form id="mForm" class="form" onsubmit="return false" autocomplete="off">
+          <label>Način slanja</label><select name="provider">
+            <option value="none">Isključeno</option><option value="smtp">SMTP</option><option value="m365">Microsoft 365 (Graph, enterprise app)</option></select>
+          <div class="mgrp" data-p="smtp m365">
+            <label>Adresa pošiljatelja</label><input name="sender" type="email" placeholder="izvjestaji@primjer.hr">
+            <label>Ime pošiljatelja</label><input name="sender_name" placeholder="Sigurnosni izvještaji">
+          </div>
+          <div class="mgrp" data-p="smtp">
+            <label>SMTP poslužitelj</label><input name="smtp_host" placeholder="smtp.example.com">
+            <label>Sigurnost</label><div class="row"><select name="smtp_security">
+              <option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">bez šifriranja</option></select>
+              <span class="muted">port</span><input name="smtp_port" type="number" min="1" max="65535" style="width:90px"></div>
+            <label>Korisničko ime</label><input name="smtp_user" autocomplete="off" placeholder="prazno = bez prijave (relay)">
+            <label>Lozinka</label><div><input name="smtp_pass" type="password" autocomplete="new-password">
+              <div class="muted" style="font-size:12px">Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.</div></div>
+            <label>TLS certifikat</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="smtp_verify" checked> provjeravati certifikat poslužitelja</label>
+          </div>
+          <div class="mgrp" data-p="m365">
+            <label>Tenant ID</label><input name="tenant_id" placeholder="00000000-0000-0000-0000-000000000000">
+            <label>Client ID</label><div><input name="client_id" placeholder="00000000-0000-0000-0000-000000000000">
+              <div class="muted" style="font-size:12px">Application (client) ID iz Entra app registracije</div></div>
+          </div>
+          <div class="mgrp" data-p="smtp m365">
+            <label>Automatsko slanje</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled"> šalji zakazane izvještaje primateljima</label>
+          </div>
+          <label></label>
+          <div class="row">
+            <button type="button" class="btn" id="mSave">Spremi</button>
+            <button type="button" class="btn sec" id="mTest" title="Sprema postavke i provjerava vezu; ništa ne šalje">Spremi i testiraj vezu</button>
+          </div>
+          <div class="mgrp" data-p="smtp m365">
+            <label>Probna poruka</label>
+            <div class="row"><input id="mTo" type="email" placeholder="ime@primjer.hr" style="flex:1;min-width:180px"><button type="button" class="btn sec" id="mSend">Pošalji probnu poruku</button></div>
+          </div>
+        </form>
+        <div id="mMsg"></div>
+      </div>
+      <div class="card mgrp-card" id="mCertCard">
+        <h2>Certifikat za Microsoft 365</h2>
+        <div id="mCert"></div>
+        <p class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" id="mCertGen">Generiraj certifikat</button>
+          <button type="button" class="btn sec hidden" id="mCertDl">Preuzmi certifikat (.cer)</button>
+        </p>
+        <div id="mCertMsg"></div>
+        <h2 style="margin-top:18px">Postavljanje u Entri</h2>
+        <ol class="steps">
+          <li>Entra ID &gt; App registrations &gt; New registration (samo ovaj tenant). Prepišite Application (client) ID i Directory (tenant) ID.</li>
+          <li>Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates &amp; secrets &gt; Certificates &gt; Upload certificate. Otisak u Entri mora biti isti kao gore.</li>
+          <li>Pravo slanja dodijelite u Exchange Onlineu preko RBAC for Applications, ograničeno na sandučić pošiljatelja (vidi dokumentaciju, poglavlje Microsoft 365). Mail.Send u Entri nije potreban.</li>
+          <li>Upišite Tenant ID, Client ID i adresu pošiljatelja, pa Spremi i testiraj vezu.</li>
+        </ol>
+        <p class="muted" style="font-size:12px">Privatni ključ ostaje na poslužitelju, šifriran u bazi; iz sučelja se može preuzeti samo javni certifikat.</p>
+      </div>
+      <div class="card" id="mSmtpCard">
+        <h2>SMTP</h2>
+        <p>Za Microsoft 365 preko SMTP-a: smtp.office365.com, STARTTLS, port 587 (zahtijeva SMTP AUTH na sandučiću). Za interni relay bez prijave ostavite korisničko ime prazno.</p>
+        <p class="muted">Test veze se spaja i prijavljuje na poslužitelj, ali ne šalje poruku.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+</div>
+
+<aside id="drawer"></aside>
+
+<script>
+// ---------------- Jezik (en zadano, hr) ----------------
+// Ključ je hrvatski tekst; za engleski se uzima prijevod iz EN. Statični tekst stranice prevodi applyLang().
+const EN = { "(bez predmeta)": "(no subject)", "(nepoznato)": "(unknown)", "(vlastite domene: {d})": "(own domains: {d})", "+, prikazano 500": "+, showing 500", ", prikazano {n}": ", showing {n}", "Akcija": "Action", "Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.": "Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.", "Click-time klikovi": "Click-time clicks", "Datoteka": "File", "Dohvaćanje": "Collection", "Dolaznih poruka": "Inbound messages", "Dolazno": "Inbound", "Domena": "Domain", "ESC korisnik": "ESC user", "Watchpost": "Watchpost", "Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).": "Encryption master key: {k} (back it up; without it, passwords must be entered again).", "Gotovo: {s}": "Done: {s}", "IP / država": "IP / country", "Incidenti": "Incidents", "Isolation događaji": "Isolation events", "Još nema zakazanih izvještaja.": "No scheduled reports yet.", "Kategorija": "Category", "Klijent": "Client", "Klijent „{id}” je obrisan.": "Client “{id}” has been deleted.", "Kliknite Spremi da se lozinka spremi.": "Click Save to store the password.", "Klikovi": "Clicks", "Kolektor još nije pokrenut.": "The collector has not run yet.", "Korisnik": "User", "Lozinka": "Password", "Metoda": "Method", "Napomena": "Note", "Napravi sada": "Run now", "Naziv": "Name", "Naziv / URL": "Name / URL", "Nema incidenata.": "No incidents.", "Nema klijenata.": "No clients.", "Nema klikova.": "No clicks.", "Nema podataka u logovima.": "No data in the logs.", "Nema podataka za odabrano razdoblje.": "No data for the selected period.", "Nema podataka. Pokrenite <b>python demo_data.py</b> za demo ili <b>python esc_collector.py</b> za stvarne podatke.": "No data. Run <b>python demo_data.py</b> for a demo or <b>python esc_collector.py</b> for real data.", "Nema.": "None.", "Novi klijent": "New client", "Obrisati raspored?": "Delete this schedule?", "Obriši": "Delete", "Odlazno": "Outbound", "Pogođeni primatelji": "Affected recipients", "Poruka": "Messages", "Poruke": "Messages", "Poslati izvještaj „{n}” s {s} na: {r}?": "Send report “{n}” from {s} to: {r}?", "Pošalji sada": "Send now", "Pošiljatelj": "Sender", "Predmet": "Subject", "Predmet poruke": "Message subject", "Presuda": "Verdict", "Prijetnje": "Threats", "Prijetnje (malware + phishing)": "Threats (malware + phishing)", "Prikazani su demo podaci (kolektor još nije pokrenut).": "Showing demo data (the collector has not run yet).", "Prilozi i linkovi": "Attachments and links", "Primatelj": "Recipient", "Primatelji": "Recipients", "Pronađeno: {n}": "Found: {n}", "Provjeravam vezu…": "Checking connection…", "Raspored": "Schedule", "Raspored „{n}” je spremljen. Sljedeće izvođenje: {d}.": "Schedule “{n}” saved. Next run: {d}.", "Razdoblje / format": "Period / format", "Rizik": "Risk", "SHA-256 / rizik": "SHA-256 / risk", "Servis": "Service", "Sirovi zapis (JSON)": "Raw record (JSON)", "Sirovi zapisi": "Raw records", "Slanje e-mailom nije podešeno; zakazani izvještaji spremaju se u mapu reports.": "E-mail sending is not configured; scheduled reports are saved to the reports folder.", "Slanje nije podešeno (vidi dokumentaciju, poglavlje Microsoft 365).": "Sending is not configured (see the documentation, Microsoft 365 chapter).", "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (mail.enabled). „Pošalji sada” radi ručno.": "Sending from {s} is configured, but automatic sending is disabled (mail.enabled). “Send now” works manually.", "Slična domeni": "Look-alike of", "Sljedeće": "Next", "Smjer": "Direction", "Spremi i zakaži": "Save and schedule", "Spremi izmjene": "Save changes", "Spremljeno.": "Saved.", "Status se osvježava u tablici.": "The status refreshes in the table.", "Sve domene": "All domains", "Sve kategorije": "All categories", "Težina": "Severity", "Tip": "Type", "UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt": "WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt", "Ukupno poruka": "Total messages", "Upišite datum početka.": "Enter a start date.", "Uredi": "Edit", "Uredi: {n}": "Edit: {n}", "Uređujete raspored „{n}”.": "Editing schedule “{n}”.", "Veličina": "Size", "Vrijeme": "Time", "Vrijeme klika": "Click time", "Za potvrdu upišite oznaku klijenta:": "To confirm, type the client ID:", "Za raspored odaberite zadnjih N dana, prošli tjedan ili prošli mjesec (fiksni datumi su samo za jednokratni izvještaj).": "For a schedule choose last N days, previous week or previous month (fixed dates are for one-off reports only).", "Zadnje": "Last", "Zadnje prikupljanje": "Last collection", "Zakazani izvještaji šalju se s {s} (HTML u tijelu, PDF u privitku).": "Scheduled reports are sent from {s} (HTML in the body, PDF attached).", "Zapisa": "Records", "Zatvori": "Close", "akcija": "action", "bez TLS-a": "no TLS", "dnevno u {h} h": "daily at {h}:00", "dol.": "in", "izl.": "out", "odl.": "out", "neaktivan": "inactive", "nema": "none", "prošli mjesec": "previous month", "prošli tjedan": "previous week", "radim…": "working…", "rizik": "risk", "ručno": "manual", "spremljena": "stored", "sve dolazne": "all inbound", "sve odlazne": "all outbound", "u tijeku…": "running…", "za": "to", "zadnjih {n} dana": "last {n} days", "{d} u {h} h": "{d} at {h}:00", "{n}. u mjesecu": "day {n} of the month", "{n}. u mjesecu u {h} h": "day {n} of the month at {h}:00", "šaljem…": "sending…", "upišite lozinku": "enter password", "•••••••• (prazno = bez promjene)": "•••••••• (empty = unchanged)", "Ostalo": "Other", "Čisto": "Clean", "Email Security.cloud analitika": "Email Security.cloud analytics", "Pregled": "Overview", "Pretraga poruka": "Message search", "Top liste": "Top lists", "Autentikacija": "Authentication", "Izvještaj": "Report", "Klijenti": "Clients", "Razdoblje": "Period", "Zadnja 24 h": "Last 24 h", "7 dana": "7 days", "30 dana": "30 days", "90 dana": "90 days", "Svi smjerovi": "All directions", "Promet po danu i kategoriji": "Traffic by day and category", "Udio kategorija": "Category share", "Najnoviji incidenti": "Latest incidents", "Sve težine": "All severities", "Incidenti po servisu": "Incidents by service", "Bilo što: adresa, predmet, IP, URL, hash": "Anything: address, subject, IP, URL, hash", "Traži": "Search", "Najnapadaniji primatelji (pogođeni: malware, phishing, policy, ostalo)": "Most attacked recipients (affected: malware, phishing, policy, other)", "Domene pošiljatelja prijetnji": "Threat sender domains", "IP adrese pošiljatelja prijetnji": "Threat sender IP addresses", "Države podrijetla prijetnji": "Threat countries of origin", "Korisnici s najviše klikova": "Users with the most clicks", "Što je click-time": "What is click-time", "Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.": "Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.", "Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom": "Sender domains with SPF/DKIM/DMARC failures or look-alike names", "Baza": "Database", "Pokretanja kolektora": "Collector runs", "Novi izvještaj": "New report", "Zadnjih": "Last", "dana": "days", "Prošli tjedan (pon–ned)": "Previous week (Mon–Sun)", "Prošli mjesec": "Previous month", "Od": "From", "do": "to", "(samo za jednokratni izvještaj)": "(one-off report only)", "Dolazne domene": "Inbound domains", "primatelji": "recipients", "sve": "all", "ništa": "none", "· popis iz logova, zadnjih 90 dana": "· list from logs, last 90 days", "Odlazne domene": "Outbound domains", "pošiljatelji": "senders", "Dnevno": "Daily", "Tjedno": "Weekly", "Mjesečno": "Monthly", "u": "at", "Jezik izvještaja": "Report language", "ime@klijent.hr, drugi@klijent.hr": "name@client.com, other@client.com", "Naziv rasporeda": "Schedule name", "npr. Tjedni izvještaj": "e.g. Weekly report", "Prikaži": "Preview", "Preuzmi PDF": "Download PDF", "Odustani od izmjene": "Cancel editing", "Zakazani izvještaji": "Scheduled reports", "Pregled izvještaja": "Report preview", "Oznaka": "ID", "npr. acme": "e.g. acme", "mala slova, brojke, crtica; ne mijenja se": "lowercase letters, digits, hyphen; cannot be changed", "Naziv d.o.o.": "Company Ltd", "ESC servisni korisnik": "ESC service user", "svc-datafeed-api@klijent.hr": "svc-datafeed-api@client.com", "Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.": "Stored encrypted (AES-256-GCM). Never displayed.", "Vlastite domene": "Own domains", "klijent.hr, klijent.com": "client.com, client.net", "Feedovi": "Feeds", "Učestalost dohvaćanja": "Collection frequency", "svakih 5 min": "every 5 min", "svakih 30 min": "every 30 min", "svakih 60 min": "every 60 min", "svaka 3 sata": "every 3 hours", "svakih 6 sati": "every 6 hours", "svakih 12 sati": "every 12 hours", "svaka 24 sata": "every 24 hours", "Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.": "Automatic collection is done by the background worker; “manual” = only the Collect now button.", "Aktivan": "Active", "prikupljati podatke": "collect data", "Testiraj vezu": "Test connection", "Spremi": "Save", "Prikupi sada": "Collect now", "Obriši klijenta": "Delete client", "Kod prvog prikupljanja ili ponovnog postavljanja kursora": "For the first collection or a cursor reset", "bez reseta": "no reset", "reset 3 dana": "reset 3 days", "reset 7 dana": "reset 7 days", "Izvještaji": "Reports", "Jezik": "Language", "Postavke": "Settings", "Karantena": "Quarantine", "Admin karantena (malware, phishing, pravila)": "Admin quarantine (malware, phishing, policy)", "Spam karantena": "Spam quarantine", "Sve karantenirane poruke": "All quarantined messages", "Pošiljatelj, primatelj ili predmet": "Sender, recipient or subject", "Primatelji s najviše poruka u karanteni": "Recipients with the most quarantined messages", "O ovom prikazu": "About this view", "Popis je iz Data Feeda: poruke koje je Email Security.cloud stavio u karantenu (akcija Quarantined ili AV Quarantine PEN ID). Feed ne javlja je li poruka kasnije puštena ili obrisana; puštanje se radi u portalu (Admin Quarantine).": "This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).", "Poruke u karanteni": "Quarantined messages", "Ukupno u karanteni": "Total quarantined", "Razlog": "Reason", "PEN ID": "PEN ID", "Nema poruka u karanteni za odabrano razdoblje.": "No quarantined messages in the selected period.", "Admin karantena": "Admin quarantine", "poruka u admin karanteni": "messages in admin quarantine", "Otvori karantenu": "Open quarantine", "Slanje maila": "Outgoing mail", "Zajednička postavka za cijelu aplikaciju: vrijedi za sve klijente i sve zakazane izvještaje.": "Shared setting for the whole application: applies to all clients and all scheduled reports.", "Način slanja": "Sending method", "Isključeno": "Disabled", "Microsoft 365 (Graph, enterprise app)": "Microsoft 365 (Graph, enterprise app)", "Adresa pošiljatelja": "Sender address", "Ime pošiljatelja": "Sender name", "Sigurnosni izvještaji": "Security reports", "SMTP poslužitelj": "SMTP server", "Sigurnost": "Security", "bez šifriranja": "no encryption", "port": "port", "Korisničko ime": "Username", "prazno = bez prijave (relay)": "empty = no login (relay)", "TLS certifikat": "TLS certificate", "provjeravati certifikat poslužitelja": "verify the server certificate", "Application (client) ID iz Entra app registracije": "Application (client) ID from the Entra app registration", "Automatsko slanje": "Automatic sending", "šalji zakazane izvještaje primateljima": "send scheduled reports to recipients", "Spremi i testiraj vezu": "Save and test connection", "Sprema postavke i provjerava vezu; ništa ne šalje": "Saves the settings and checks the connection; sends nothing", "Probna poruka": "Test message", "Pošalji probnu poruku": "Send test message", "Certifikat za Microsoft 365": "Certificate for Microsoft 365", "Generiraj certifikat": "Generate certificate", "Generiraj novi certifikat": "Generate new certificate", "Preuzmi certifikat (.cer)": "Download certificate (.cer)", "Postavljanje u Entri": "Setup in Entra", "Entra ID > App registrations > New registration (samo ovaj tenant). Prepišite Application (client) ID i Directory (tenant) ID.": "Entra ID > App registrations > New registration (this tenant only). Copy the Application (client) ID and Directory (tenant) ID.", "Ovdje generirajte certifikat i preuzmite .cer. U aplikaciji: Certificates & secrets > Certificates > Upload certificate. Otisak u Entri mora biti isti kao gore.": "Generate the certificate here and download the .cer. In the app: Certificates & secrets > Certificates > Upload certificate. The thumbprint in Entra must match the one above.", "Pravo slanja dodijelite u Exchange Onlineu preko RBAC for Applications, ograničeno na sandučić pošiljatelja (vidi dokumentaciju, poglavlje Microsoft 365). Mail.Send u Entri nije potreban.": "Grant the send right in Exchange Online via RBAC for Applications, scoped to the sender mailbox (see the documentation, Microsoft 365 chapter). Mail.Send in Entra is not needed.", "Upišite Tenant ID, Client ID i adresu pošiljatelja, pa Spremi i testiraj vezu.": "Enter the Tenant ID, Client ID and sender address, then Save and test connection.", "Privatni ključ ostaje na poslužitelju, šifriran u bazi; iz sučelja se može preuzeti samo javni certifikat.": "The private key stays on the server, encrypted in the database; only the public certificate can be downloaded from the console.", "Za Microsoft 365 preko SMTP-a: smtp.office365.com, STARTTLS, port 587 (zahtijeva SMTP AUTH na sandučiću). Za interni relay bez prijave ostavite korisničko ime prazno.": "For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.", "Test veze se spaja i prijavljuje na poslužitelj, ali ne šalje poruku.": "The connection test connects and logs in to the server but sends no message.", "Trenutno se koriste postavke iz okoline (compose / config.json). Nakon spremanja vrijede postavke iz konzole.": "Settings from the environment (compose / config.json) are currently in use. Once you save, the console settings apply.", "Izvor": "Source", "generiran u konzoli (ključ šifriran u bazi)": "generated in the console (key encrypted in the database)", "datoteka na poslužitelju: {p}": "file on the server: {p}", "Otisak (thumbprint)": "Thumbprint", "Vrijedi do": "Valid until", "Certifikat još nije napravljen.": "No certificate has been created yet.", "Upišite adresu za probnu poruku.": "Enter an address for the test message.", "Novi certifikat zamjenjuje postojeći. Slanje preko M365 radi tek kad novi .cer uploadate u Entra app (Certificates & secrets). Nastaviti?": "The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?", "Certifikat je napravljen. Preuzmite .cer i uploadajte ga u Entra app registraciju.": "Certificate created. Download the .cer and upload it to the Entra app registration.", "Slanje nije podešeno (Postavke > Slanje maila).": "Sending is not configured (Settings > Outgoing mail).", "Slanje s {s} je podešeno, ali automatsko slanje je isključeno (Postavke > Slanje maila). „Pošalji sada” radi ručno.": "Sending from {s} is configured, but automatic sending is disabled (Settings > Outgoing mail). “Send now” works manually.", "Tenant ID": "Tenant ID", "Client ID": "Client ID", "SMTP": "SMTP", "STARTTLS": "STARTTLS", "SSL/TLS": "SSL/TLS" };
+let LANG = "en"; try { LANG = localStorage.getItem("esc-lang") === "hr" ? "hr" : "en"; } catch {}
+const t = (k, v = {}) => { let s = LANG === "en" && EN[k] !== undefined ? EN[k] : k; return s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? ""); };
+const tr = t;
+const ORIG = new WeakMap();
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.title = t("Watchpost");
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+    n.parentElement.closest("script,#drawer,[data-dyn],[data-not]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n; (n = walk.nextNode());) {
+    if (!ORIG.has(n)) ORIG.set(n, n.nodeValue);
+    const o = ORIG.get(n), k = o.trim();
+    if (k && EN[k] !== undefined) n.nodeValue = o.replace(k, t(k));
+  }
+  document.querySelectorAll("[placeholder],[title]").forEach(el => {
+    if (el.closest("#drawer,[data-dyn]")) return;
+    ["placeholder", "title"].forEach(a => { if (!el.hasAttribute(a)) return;
+      const key = "o" + a; if (!el.dataset[key]) el.dataset[key] = el.getAttribute(a);
+      el.setAttribute(a, t(el.dataset[key])); });
+  });
+  $("#lang").value = LANG;
+  document.querySelectorAll(".ddl").forEach(b => b.classList.toggle("on", b.dataset.lang === LANG));
+}
+document.querySelectorAll(".ddl").forEach(b => b.onclick = () => { $("#lang").value = b.dataset.lang; $("#lang").onchange(); });
+
+const CAT = {"Malware":"--c-malware","Phishing/BEC":"--c-phish","Spam":"--c-spam","Policy":"--c-policy","Ostalo":"--c-other","Čisto":"--c-clean"};
+const CATS = Object.keys(CAT);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+if (typeof Chart !== "undefined") { Chart.defaults.font.family = '"IBM Plex Sans", "Segoe UI", sans-serif'; Chart.defaults.color = "#5E6874"; Chart.defaults.borderColor = "#EEECE6"; Chart.defaults.plugins.legend.labels.boxWidth = 12; }
+const color = c => css(CAT[c] || "--c-other");
+const $ = s => document.querySelector(s);
+const esc = s => (s ?? "").toString().replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dt = ts => { if (!ts) return ""; const d = new Date(ts * 1000);
+  return LANG === "hr" ? `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}. ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dday = s => { const [y,m,d] = s.split("-"); return LANG === "hr" ? `${d}.${m}.` : `${+d} ${MON[m - 1]}`; };
+const tag = c => `<span class="tag" style="background:${color(c)}">${esc(t(c))}</span>`;
+const nf = n => (n ?? 0).toLocaleString(LANG === "hr" ? "hr-HR" : "en-GB");
+const rcpt = s => { try { return JSON.parse(s || "[]").join(", "); } catch { return s; } };
+const authCls = v => { v = (v || "").toLowerCase(); return v === "pass" ? "ok" : (v === "fail" ? "bad" : (v === "softfail" ? "warn" : "muted")); };
+
+let view = "overview", charts = {};
+const TEN = () => $("#tenant").value || "";
+function params(extra = {}) { return new URLSearchParams({t: TEN(), days: $("#days").value, dir: $("#dir").value, dom: $("#dom").value, ...extra}).toString(); }
+async function loadDomFilter() {
+  const sel = $("#dom"), cur = sel.value;
+  let d = {inbound: [], outbound: []};
+  try { d = await (await fetch(`/api/domains?t=${encodeURIComponent(TEN())}`, { headers: { "X-ESC-Lang": LANG } })).json(); } catch {}
+  const all = [...new Set([...(d.inbound || []), ...(d.outbound || [])].map(x => x.k))].sort();
+  sel.innerHTML = `<option value="">${t("Sve domene")}</option>` + all.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  if (all.includes(cur)) sel.value = cur;
+  sel.dataset.n = all.length;
+  sel.classList.toggle("hidden", all.length < 2 || view === "report" || view === "tenants");
+}
+async function post(path, data) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-ESC-Request": "1", "X-ESC-Lang": LANG }, body: JSON.stringify(data) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok && !j.error) j.error = `HTTP ${r.status}`;
+  return j;
+}
+const note = (el, text, ok) => { $(el).innerHTML = text ? `<div class="msg ${ok ? "ok" : "err"}">${esc(text)}</div>` : ""; };
+async function api(path, extra) { const r = await fetch(`/api/${path}?${params(extra)}`, { headers: { "X-ESC-Lang": LANG } }); return r.json(); }
+
+const tdx = (v, w) => `<td class="trunc${w ? " w" : ""}" title="${esc(v)}">${esc(v)}</td>`;
+const tdt = ts => `<td class="nw">${dt(ts)}</td>`;
+const th = a => "<tr>" + a.map(x => `<th>${esc(t(x))}</th>`).join("") + "</tr>";
+
+function bars(el, rows, onClick) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  el.innerHTML = rows.length ? rows.map((r, i) => `<div class="bar" data-i="${i}" style="${onClick ? "cursor:pointer" : ""}">
+    <span class="k" title="${esc(r.k)}">${esc(r.k || t("(nepoznato)"))}${r.c ? ` <span class="muted">${esc(r.c)}</span>` : ""}</span>
+    <span class="t"><span class="f" style="width:${r.n / max * 100}%"></span></span><span class="n">${nf(r.n)}</span></div>`).join("")
+    : `<p class="muted">${t("Nema podataka za odabrano razdoblje.")}</p>`;
+  if (onClick) el.querySelectorAll(".bar").forEach(b => b.onclick = () => onClick(rows[b.dataset.i]));
+}
+
+function msgTable(el, rows) {
+  el.innerHTML = th(["Vrijeme", "Smjer", "Pošiljatelj", "Primatelj", "Predmet", "Kategorija", "Akcija"]) +
+    rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${r.is_outbound ? t("izl.") : t("dol.")}</td>
+      ${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}<td>${tag(r.category)}</td>${tdx(r.action || "")}</tr>`).join("");
+  el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+function gotoSearch(filters) {
+  show("search");
+  const f = $("#sForm");
+  f.reset();
+  Object.entries(filters).forEach(([k, v]) => { if (f.elements[k]) f.elements[k].value = v; });
+  loadSearch();
+}
+
+async function loadOverview() {
+  const [s, ts, inc, qa, qs] = await Promise.all([api("summary"), api("timeseries"), api("incidents"),
+    api("quarantine", {kind: "admin", summary: 1}), api("quarantine", {kind: "spam", summary: 1})]);
+  renderQWidget(qa, qs);
+  const banner = $("#banner");
+  if (!s.total) { banner.classList.remove("hidden"); banner.innerHTML = t("Nema podataka. Pokrenite <b>python demo_data.py</b> za demo ili <b>python esc_collector.py</b> za stvarne podatke."); }
+  else if (s.last_run === null) { banner.classList.remove("hidden"); banner.textContent = t("Prikazani su demo podaci (kolektor još nije pokrenut)."); }
+  else banner.classList.add("hidden");
+  const c = s.categories, threats = (c["Malware"]||0) + (c["Phishing/BEC"]||0);
+  const k = [
+    ["Ukupno poruka", s.total, "--accent", {}],
+    ["Prijetnje (malware + phishing)", threats, "--c-malware", "threats"],
+    ["Malware", c["Malware"], "--c-malware", {category: "Malware"}],
+    ["Phishing/BEC", c["Phishing/BEC"], "--c-phish", {category: "Phishing/BEC"}],
+    ["Spam", c["Spam"], "--c-spam", {category: "Spam"}],
+    ["Policy", c["Policy"], "--c-policy", {category: "Policy"}],
+    ["Click-time klikovi", s.clicks, "--c-phish", "clicks"],
+    ["Pogođeni primatelji", s.affected_recipients, "--c-other", "top"],
+  ];
+  $("#kpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f === "string") { show(f); loaders[f](); } else gotoSearch(f); });
+
+  const days = [...new Set(ts.rows.map(r => r.day))];
+  const ds = CATS.map(cat => ({ label: t(cat), backgroundColor: color(cat), stack: "s",
+    data: days.map(d => (ts.rows.find(r => r.day === d && r.category === cat) || {}).n || 0) }));
+  if (typeof Chart !== "undefined") {
+  charts.ts?.destroy();
+  charts.ts = new Chart($("#ts"), { type: "bar", data: { labels: days.map(dday), datasets: ds },
+    options: { maintainAspectRatio: false, animation: false, plugins: { legend: { position: "bottom" } },
+      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } } } });
+  const pieCats = CATS.filter(x => c[x] && x !== "Čisto").sort((a, b) => c[b] - c[a]);
+  charts.pie?.destroy();
+  const pieTot = CATS.reduce((a, x) => a + (c[x] || 0), 0) || 1;
+  charts.pie = new Chart($("#pie"), { type: "bar", data: { labels: pieCats.map(x => `${t(x)} · ${Math.round(c[x] * 100 / pieTot)} %`), datasets: [{ data: pieCats.map(x => c[x]), backgroundColor: pieCats.map(color), borderRadius: 4, barThickness: 18 }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: "#EEECE6" } }, y: { grid: { display: false } } },
+      onClick: (e, el) => el.length && gotoSearch({category: pieCats[el[0].index]}) } });
+  }
+  $("#recentInc").innerHTML = th(["Vrijeme", "Kategorija", "Pošiljatelj", "Primatelj", "Predmet", "Presuda"]) +
+    inc.rows.slice(0, 15).map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.verdict)}</tr>`).join("");
+  $("#recentInc").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+function renderQWidget(qa, qs) {
+  const n = k => (qa.categories.find(c => c.k === k) || {}).n || 0;
+  const rows = ["Malware", "Phishing/BEC", "Policy"].map(k => ({k: t(k), n: n(k), cat: k}));
+  const other = qa.total - rows.reduce((a, r) => a + r.n, 0);
+  if (other > 0) rows.push({k: t("Ostalo"), n: other, cat: "Ostalo"});
+  $("#ovQ").innerHTML = `<div class="big">${nf(qa.total)}</div><div class="sub">${esc(t("poruka u admin karanteni"))}</div><div id="ovQb"></div>
+    <div class="foot"><span>${esc(t("Spam karantena"))}: <b>${nf(qs.total)}</b></span><button class="linkbtn" id="ovQgo">${esc(t("Otvori karantenu"))} →</button></div>`;
+  bars($("#ovQb"), rows);
+  $("#ovQb").querySelectorAll(".f").forEach((f, i) => f.style.background = color(rows[i].cat));
+  $("#ovQgo").onclick = () => { $("#qKind").value = "admin"; show("quarantine"); loadQuarantine(); };
+}
+
+async function loadThreats() {
+  const d = await api("incidents", { category: $("#tCat").value, severity: $("#tSev").value });
+  bars($("#tSvc"), d.by_service);
+  bars($("#tMal"), d.malware, r => gotoSearch({q: r.k}));
+  $("#tCount").textContent = `(${nf(d.rows.length)}${d.rows.length === 500 ? t("+, prikazano 500") : ""})`;
+  $("#tTable").innerHTML = th(["Vrijeme", "Kategorija", "Težina", "Presuda", "Akcija", "Pošiljatelj", "Primatelj", "Predmet"]) +
+    d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td><td>${esc(r.severity)}</td>
+      ${tdx((r.verdict || "") + (r.malware_name ? " · " + r.malware_name : "") + (r.security_service ? " (" + r.security_service + ")" : ""))}${tdx(r.action)}${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}</tr>`).join("");
+  $("#tTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+async function loadSearch() {
+  const f = Object.fromEntries(new FormData($("#sForm")));
+  const d = await api("messages", f);
+  $("#sCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", prikazano {n}", {n: nf(d.rows.length)}) : ""})`;
+  msgTable($("#sTable"), d.rows);
+}
+
+async function loadQuarantine() {
+  const d = await api("quarantine", { kind: $("#qKind").value, q: $("#qText").value });
+  const n = k => (d.categories.find(c => c.k === k) || {}).n || 0;
+  const k = [["Ukupno u karanteni", d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
+             ["Policy", n("Policy"), "--c-policy"], ["Spam", n("Spam"), "--c-spam"]];
+  $("#qKpis").innerHTML = k.map(([l, v, col]) => `<div class="card kpi" style="border-top-color:${css(col)};cursor:default"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  bars($("#qRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
+  $("#qCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", prikazano {n}", {n: nf(d.rows.length)}) : ""})`;
+  $("#qTable").innerHTML = th(["Vrijeme", "Kategorija", "Pošiljatelj", "Primatelj", "Predmet", "Razlog", "PEN ID"]) +
+    (d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}
+      ${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.reason || r.action || "", 1)}<td class="mono nw">${esc(r.pen_id || "")}</td></tr>`).join("") ||
+     `<tr><td colspan="7" class="muted">${t("Nema poruka u karanteni za odabrano razdoblje.")}</td></tr>`);
+  $("#qTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+async function loadTop() {
+  const d = await api("top");
+  bars($("#topRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
+  bars($("#topDom"), d.sender_domains, r => gotoSearch({sender: "@" + r.k}));
+  bars($("#topIp"), d.ips, r => gotoSearch({q: r.k}));
+  bars($("#topCty"), d.countries);
+}
+
+async function loadClicks() {
+  const d = await api("clicks");
+  bars($("#cUsers"), d.users, r => gotoSearch({recipient: r.k}));
+  $("#cTable").innerHTML = th(["Vrijeme klika", "Korisnik", "URL", "Rizik", "IP", "Predmet poruke"]) +
+    d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}${tdx(r.recipient)}${tdx(r.url, 1)}
+      <td class="${r.risk >= 7 ? "bad" : (r.risk >= 4 ? "warn" : "")}">${esc(r.risk)}</td><td class="nw">${esc(r.clicker_ip)}</td>${tdx(r.subject, 1)}</tr>`).join("") ||
+    `<tr><td class="muted">${t("Nema klikova.")}</td></tr>`;
+  $("#cTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+async function loadAuth() {
+  const d = await api("auth");
+  const T = d.totals, pct = n => { const v = (T.total ? n / T.total * 100 : 0).toFixed(1); return LANG === "hr" ? v.replace(".", ",") + " %" : v + "%"; };
+  $("#aKpis").innerHTML = [[t("Dolaznih poruka"), nf(T.total)], ["SPF fail/softfail", pct(T.spf_fail)], ["DKIM fail", pct(T.dkim_fail)], ["DMARC fail", pct(T.dmarc_fail)]]
+    .map(([l, v], i) => `<div class="card kpi" style="cursor:default;border-top-color:${css(i ? "--c-phish" : "--accent")}"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
+  $("#aOwn").textContent = d.own_domains.length ? t("(vlastite domene: {d})", {d: d.own_domains.join(", ")}) : "";
+  $("#aTable").innerHTML = th(["Domena", "Poruka", "SPF fail", "DKIM fail", "DMARC fail", "Prijetnje", "Slična domeni"]) +
+    d.rows.map(r => `<tr class="click" data-d="${esc(r.domain)}">${tdx(r.domain, 1)}<td>${nf(r.total)}</td><td>${nf(r.spf_fail)}</td><td>${nf(r.dkim_fail)}</td><td>${nf(r.dmarc_fail)}</td>
+      <td>${nf(r.threats)}</td><td>${r.lookalike ? `<span class="bad">${esc(r.lookalike)}</span>` : ""}</td></tr>`).join("");
+  $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoSearch({sender: "@" + tr.dataset.d}));
+}
+
+async function loadStatus() {
+  const d = await api("status");
+  $("#stCounts").innerHTML = `<dl style="display:grid;grid-template-columns:160px 1fr;gap:4px 12px">` +
+    [[t("Poruke"), d.counts.message], [t("Incidenti"), d.counts.incident], [t("Klikovi"), d.counts.click_event], [t("Isolation događaji"), d.counts.isolation_event], [t("Sirovi zapisi"), d.counts.raw_event]]
+      .map(([k, v]) => `<dt class="muted">${k}</dt><dd>${nf(v)}</dd>`).join("") + `<dt class="muted">${t("Datoteka")}</dt><dd class="mono">${esc(d.db_path)}</dd></dl>`;
+  $("#stRuns").innerHTML = th(["Vrijeme", "Feed", "HTTP", "Zapisa", "Napomena"]) +
+    (d.runs.map(r => `<tr><td>${dt(r.started_at)}</td><td>${esc(r.feed)}</td><td class="${r.status >= 400 ? "bad" : ""}">${esc(r.status)}</td><td>${nf(r.records)}</td><td>${esc(r.note)}</td></tr>`).join("") ||
+     `<tr><td colspan="5" class="muted">${t("Kolektor još nije pokrenut.")}</td></tr>`);
+}
+
+async function openMsg(ref) {
+  const d = await (await fetch(`/api/message?t=${encodeURIComponent(TEN())}&ref=${encodeURIComponent(ref)}`, { headers: { "X-ESC-Lang": LANG } })).json();
+  const dr = $("#drawer");
+  if (d.error) { dr.innerHTML = `<p>${esc(d.error)}</p>`; dr.classList.add("open"); return; }
+  const m = d.message;
+  dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:17px">${esc(m.subject || t("(bez predmeta)"))}</h2>
+      <button class="btn" id="close">${t("Zatvori")}</button></div>
+    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("akcija")}: ${esc(m.action)}</span>` : ""}</p>
+    <dl>
+      <dt>${t("Vrijeme")}</dt><dd>${dt(m.ts)}</dd><dt>${t("Smjer")}</dt><dd>${m.is_outbound ? t("Odlazno") : t("Dolazno")}</dd>
+      <dt>Envelope from</dt><dd>${esc(m.env_from)}</dd><dt>Header from</dt><dd>${esc(m.header_from)}</dd>
+      <dt>Reply-To</dt><dd>${esc(m.reply_to || "")}</dd><dt>${t("Primatelji")}</dt><dd>${esc(rcpt(m.env_to))}</dd>
+      <dt>${t("IP / država")}</dt><dd>${esc(m.sender_ip)} ${esc(m.country || "")}</dd><dt>Mail server / HELO</dt><dd>${esc(m.sender_server || "")} / ${esc(m.helo || "")}</dd>
+      <dt>SPF / DKIM / DMARC</dt><dd><span class="${authCls(m.spf)}">${esc(m.spf || "-")}</span> / <span class="${authCls(m.dkim)}">${esc(m.dkim || "-")}</span> / <span class="${authCls(m.dmarc)}">${esc(m.dmarc || "-")}</span> ${m.dmarc_policy ? `<span class="muted">(p=${esc(m.dmarc_policy)})</span>` : ""}</dd>
+      <dt>TLS</dt><dd>${m.tls_used ? `${esc(m.tls_protocol || "")} ${esc(m.tls_cipher || "")}` : '<span class="warn">${t("bez TLS-a")}</span>'}</dd>
+      <dt>${t("Veličina")}</dt><dd>${nf(Math.round((m.size || 0) / 1024))} KB</dd>
+      <dt>Message-ID</dt><dd class="mono">${esc(m.message_id)}</dd><dt>xMsgRef</dt><dd class="mono">${esc(m.x_msg_ref)}</dd>
+    </dl>
+    <h3>${t("Incidenti")}</h3>${d.incidents.length ? `<table>${th(["Servis", "Metoda", "Presuda", "Akcija", "Težina"])}${d.incidents.map(i =>
+      `<tr><td>${esc(i.security_service)}</td><td>${esc(i.detection_method)}</td><td>${esc(i.verdict)}${i.malware_name ? `<br><b>${esc(i.malware_name)}</b>` : ""}</td><td>${esc(i.action)}</td><td>${esc(i.severity)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema incidenata.")}</p>`}
+    <h3>${t("Prilozi i linkovi")}</h3>${d.items.length ? `<table>${th(["Tip", "Naziv / URL", "SHA-256 / rizik"])}${d.items.map(i =>
+      `<tr><td>${esc(i.node_type)}</td><td class="mono">${esc(i.name_or_url)}</td><td class="mono">${esc(i.sha256 || (i.url_risk ? t("rizik") + " " + i.url_risk : ""))}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema.")}</p>`}
+    <h3>${t("Klikovi")}</h3>${d.clicks.length ? `<table>${th(["Vrijeme", "Korisnik", "URL", "Rizik"])}${d.clicks.map(c =>
+      `<tr><td>${dt(c.ts)}</td><td>${esc(c.recipient)}</td><td class="mono">${esc(c.url)}</td><td>${esc(c.risk)}</td></tr>`).join("")}</table>` : `<p class="muted">${t("Nema.")}</p>`}
+    <h3>${t("Sirovi zapis (JSON)")}</h3><pre>${esc(JSON.stringify(d.raw, null, 2))}</pre>`;
+  dr.classList.add("open");
+  $("#close").onclick = () => dr.classList.remove("open");
+}
+
+// ---------------- Izvještaj ----------------
+const WD = { hr: ["ponedjeljak","utorak","srijeda","četvrtak","petak","subota","nedjelja"], en: ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"] };
+let WEEKDAYS = WD[LANG];
+const isoToHr = v => { if (!v) return ""; const [y,m,d] = v.split("-"); return `${d}.${m}.${y}`; };
+function fillSelects() {
+  const f = $("#rForm").elements;
+  if (f.weekday.dataset.lang !== LANG) {
+    const wv = f.weekday.value, mv = f.monthday.value;
+    WEEKDAYS = WD[LANG]; f.weekday.innerHTML = ""; f.monthday.innerHTML = "";
+    WEEKDAYS.forEach((d, i) => f.weekday.add(new Option(d, i)));
+    for (let i = 1; i <= 28; i++) f.monthday.add(new Option(t("{n}. u mjesecu", {n: i}), i));
+    if (wv) f.weekday.value = wv; if (mv) f.monthday.value = mv;
+    f.weekday.dataset.lang = LANG;
+  }
+  if (!f.hour.options.length) { for (let i = 0; i < 24; i++) f.hour.add(new Option(pad(i), i)); f.hour.value = 7; }
+  f.weekday.classList.toggle("hidden", f.freq.value !== "weekly");
+  f.monthday.classList.toggle("hidden", f.freq.value !== "monthly");
+}
+function chkList(el, rows, selected) {
+  document.getElementById(el).innerHTML = rows.length ? rows.map(r => `<label title="${esc(r.k)}"><input type="checkbox" value="${esc(r.k)}" ${!selected || selected.includes(r.k) ? "checked" : ""}> ${esc(r.k)} <span class="muted">${nf(r.n)}</span></label>`).join("")
+    : `<span class="muted">${t("Nema podataka u logovima.")}</span>`;
+}
+const checked = el => [...document.querySelectorAll(`#${el} input:checked`)].map(i => i.value);
+const allBoxes = el => document.querySelectorAll(`#${el} input`).length;
+let DOMAINS = {inbound: [], outbound: []};
+function reportForm() {
+  const f = $("#rForm").elements, fd = Object.fromEntries(new FormData($("#rForm")));
+  const ins = checked("rIn"), outs = checked("rOut");
+  return { ...fd, tenant_id: TEN(), id: f.id.value || null,
+    in_domains: ins.length === allBoxes("rIn") ? null : ins, out_domains: outs.length === allBoxes("rOut") ? null : outs,
+    enabled: true };
+}
+function reportQuery(d) {
+  const q = { t: TEN(), lang: d.lang || LANG };
+  if (d.period_kind === "range") { if (!d.from) return null; q.from = isoToHr(d.from); if (d.to) q.to = isoToHr(d.to); }
+  else { q.kind = d.period_kind; q.days = d.period_days; }
+  if (d.in_domains) q.in = d.in_domains.join(",");
+  if (d.out_domains) q.out = d.out_domains.join(",");
+  return new URLSearchParams(q).toString();
+}
+async function loadReport() {
+  fillSelects();
+  $("#rTenant").textContent = $("#tenant").selectedOptions[0] ? `(${$("#tenant").selectedOptions[0].text})` : "";
+  const [dm, jobs] = await Promise.all([api("domains"), (await fetch(`/api/jobs?t=${encodeURIComponent(TEN())}`, { headers: { "X-ESC-Lang": LANG } })).json()]);
+  DOMAINS = dm;
+  if (!$("#rForm").elements.id.value) { chkList("rIn", dm.inbound, null); chkList("rOut", dm.outbound, null); }
+  const per = j => j.period_kind === "prev_week" ? t("prošli tjedan") : j.period_kind === "prev_month" ? t("prošli mjesec") : t("zadnjih {n} dana", {n: j.period_days});
+  const when = j => j.freq === "daily" ? t("dnevno u {h} h", {h: pad(j.hour)}) : j.freq === "weekly" ? t("{d} u {h} h", {d: WEEKDAYS[j.weekday], h: pad(j.hour)}) : t("{n}. u mjesecu u {h} h", {n: j.monthday, h: pad(j.hour)});
+  const langName = {en: "English", hr: "Hrvatski"};
+  const fmtName = {html: "HTML", pdf: "PDF", both: "HTML + PDF"};
+  $("#rJobs").innerHTML = th(["Naziv", "Razdoblje / format", "Raspored", "Sljedeće", "Zadnje", ""]) +
+    (jobs.jobs.map(j => `<tr><td><b>${esc(j.name)}</b><br><span class="muted">${esc((j.in_domains ? t("dol.") + ": " + j.in_domains.join(", ") : t("sve dolazne")) + " · " + (j.out_domains ? t("odl.") + ": " + j.out_domains.join(", ") : t("sve odlazne")))}</span>
+        ${j.recipients.length ? `<br><span class="muted">${t("za")}: ${esc(j.recipients.join(", "))}</span>` : ""}</td>
+      <td>${per(j)}<br><span class="muted">${fmtName[j.fmt]} · ${langName[j.lang] || "English"}</span></td><td>${when(j)}</td><td>${dt(j.next_run_at)}</td>
+      <td>${dt(j.last_run_at)}<br><span class="muted">${esc(j.last_status || "")}</span>${j.last_files.map(f => `<br><a href="/reports/${f.split("/").map(encodeURIComponent).join("/")}" target="_blank">${esc(f.split("/").pop())}</a>`).join("")}</td>
+      <td style="white-space:nowrap"><button class="linkbtn" data-run="${j.id}">${t("Napravi sada")}</button><br>${j.recipients.length ? `<button class="linkbtn" data-send="${j.id}">${t("Pošalji sada")}</button><br>` : ""}<button class="linkbtn" data-edit="${j.id}">${t("Uredi")}</button><br><button class="linkbtn" data-del="${j.id}">${t("Obriši")}</button></td></tr>`).join("") ||
+     `<tr><td colspan="6" class="muted">${t("Još nema zakazanih izvještaja.")}</td></tr>`);
+  $("#rJobs").querySelectorAll("[data-run]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = t("radim…");
+    const r = await post("/api/jobs/run", {id: +b.dataset.run}); note("#rMsg", r.error || t("Gotovo: {s}", {s: r.status}), !r.error); loadReport(); });
+  $("#rJobs").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+    const j = jobs.jobs.find(x => x.id === +b.dataset.send);
+    if (!jobs.mail.configured) return note("#rMsg", t("Slanje nije podešeno (Postavke > Slanje maila)."), false);
+    if (!confirm(t("Poslati izvještaj „{n}” s {s} na: {r}?", {n: j.name, s: jobs.mail.sender, r: j.recipients.join(", ")}))) return;
+    b.disabled = true; b.textContent = t("šaljem…");
+    const r = await post("/api/jobs/send", {id: j.id}); note("#rMsg", r.error || t("Gotovo: {s}", {s: r.status}), !r.error && !/nije uspjelo|failed/.test(r.status)); loadReport(); });
+  const m = jobs.mail;
+  $("#rMailInfo").textContent = !m.configured ? t("Slanje e-mailom nije podešeno; zakazani izvještaji spremaju se u mapu reports.")
+    : m.enabled ? t("Zakazani izvještaji šalju se s {s} (HTML u tijelu, PDF u privitku).", {s: m.sender})
+    : t("Slanje s {s} je podešeno, ali automatsko slanje je isključeno (Postavke > Slanje maila). „Pošalji sada” radi ručno.", {s: m.sender});
+  $("#rJobs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm(t("Obrisati raspored?"))) return;
+    await post("/api/jobs/delete", {id: +b.dataset.del}); loadReport(); });
+  $("#rJobs").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editJob(jobs.jobs.find(j => j.id === +b.dataset.edit)));
+}
+function editJob(j) {
+  const f = $("#rForm").elements;
+  f.id.value = j.id; f.name.value = j.name; f.period_kind.value = j.period_kind; f.period_days.value = j.period_days;
+  f.fmt.value = j.fmt; f.freq.value = j.freq; f.weekday.value = j.weekday; f.monthday.value = j.monthday; f.hour.value = j.hour;
+  f.recipients.value = j.recipients.join(", "); f.lang.value = j.lang || "en";
+  chkList("rIn", DOMAINS.inbound, j.in_domains); chkList("rOut", DOMAINS.outbound, j.out_domains);
+  fillSelects(); $("#rSave").dataset.edit = "1"; $("#rSave").textContent = t("Spremi izmjene"); $("#rCancel").classList.remove("hidden");
+  note("#rMsg", t("Uređujete raspored „{n}”.", {n: j.name}), true);
+}
+function resetReportForm() {
+  $("#rForm").reset(); $("#rForm").elements.id.value = ""; $("#rForm").elements.hour.value = 7; $("#rForm").elements.lang.value = LANG;
+  $("#rSave").dataset.edit = ""; $("#rSave").textContent = t("Spremi i zakaži"); $("#rCancel").classList.add("hidden");
+  chkList("rIn", DOMAINS.inbound, null); chkList("rOut", DOMAINS.outbound, null); fillSelects();
+}
+$("#rForm").elements.freq.onchange = fillSelects;
+document.querySelectorAll("[data-all]").forEach(b => b.onclick = () => document.querySelectorAll(`#${b.dataset.all} input`).forEach(i => i.checked = true));
+document.querySelectorAll("[data-none]").forEach(b => b.onclick = () => document.querySelectorAll(`#${b.dataset.none} input`).forEach(i => i.checked = false));
+$("#rPreview").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Upišite datum početka."), false);
+  $("#rPrevCard").classList.remove("hidden"); $("#rFrame").src = "/report?" + q; note("#rMsg", ""); $("#rPrevCard").scrollIntoView({behavior: "smooth"}); };
+$("#rPdf").onclick = () => { const q = reportQuery(reportForm()); if (!q) return note("#rMsg", t("Upišite datum početka."), false); window.open("/report.pdf?" + q, "_blank"); };
+$("#rSave").onclick = async () => {
+  const d = reportForm();
+  if (d.period_kind === "range") return note("#rMsg", t("Za raspored odaberite zadnjih N dana, prošli tjedan ili prošli mjesec (fiksni datumi su samo za jednokratni izvještaj)."), false);
+  const r = await post("/api/jobs/save", d);
+  if (r.error) return note("#rMsg", r.error, false);
+  note("#rMsg", t("Raspored „{n}” je spremljen. Sljedeće izvođenje: {d}.", {n: r.job.name, d: dt(r.job.next_run_at)}), true);
+  resetReportForm(); loadReport();
+};
+$("#rCancel").onclick = () => { resetReportForm(); note("#rMsg", ""); };
+
+// ---------------- Klijenti ----------------
+let TENANTS = [];
+const everyTxt = m => m === 0 ? t("ručno") : m == null ? "5 min" : m < 60 ? `${m} min` : `${m / 60} h`;
+async function loadTenantsList(keep) {
+  const d = await (await fetch("/api/tenants", { headers: { "X-ESC-Lang": LANG } })).json();
+  TENANTS = d.tenants;
+  const sel = $("#tenant"), cur = keep || sel.value || (() => { try { return localStorage.getItem("esc-tenant"); } catch { return null; } })();
+  sel.innerHTML = TENANTS.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  if (TENANTS.some(t => t.id === cur)) sel.value = cur;
+  sel.classList.toggle("hidden", TENANTS.length < 2);
+  return d;
+}
+async function loadTenants() {
+  const d = await loadTenantsList();
+  $("#kKey").textContent = d.crypto_ok ? t("Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).", {k: d.key_source})
+    : t("UPOZORENJE: nedostaje Python paket 'cryptography' pa se lozinke ne mogu spremiti. Pokrenite: python -m pip install -r requirements.txt");
+  $("#kTable").innerHTML = th(["Tenant", "ESC korisnik", "Lozinka", "Dohvaćanje", "Zadnje prikupljanje", ""]) +
+    (TENANTS.map(t => `<tr><td><b>${esc(t.name)}</b><br><span class="muted">${esc(t.id)} · ${esc((window.CLIENT_NAME || {})[t.client_id] || t.client_id || "")}${t.own_domains.length ? " · " + esc(t.own_domains.join(", ")) : ""}${t.active ? "" : " · " + tr("neaktivan")}</span></td>
+      <td>${esc(t.esc_user || "")}</td><td>${t.has_password ? `<span class="ok">${tr("spremljena")}</span>` : `<span class="warn">${tr("nema")}</span>`}</td>
+      <td>${everyTxt(t.collect_every)}</td><td>${t.running ? tr("u tijeku…") : dt(t.last_collect_at)}<br><span class="muted">${esc(t.last_collect_status || "")}</span></td>
+      <td><button class="linkbtn" data-k="${esc(t.id)}">${tr("Uredi")}</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("Nema klijenata.")}</td></tr>`);
+  $("#kTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => editTenant(TENANTS.find(t => t.id === b.dataset.k)));
+  if (!$("#kForm").elements.id.value && TENANTS.length === 0) newTenant();
+}
+function newTenant() {
+  const f = $("#kForm"); f.reset(); f.elements.id.readOnly = false; f.dataset.new = "1";
+  $("#kTitle").textContent = t("Novi ESC tenant"); f.elements.esc_password.placeholder = ""; f.elements.esc_password.dataset.oplaceholder = ""; f.elements.feeds.value = "all"; f.elements.collect_every.value = "5"; note("#kMsg", "");
+  if (window.fillClientSelect) fillClientSelect(f.elements.client_id, window.CUR_CLIENT);
+  $("#kCollect").disabled = true; $("#kDelete").classList.add("hidden");
+}
+function editTenant(t) {
+  const f = $("#kForm"), e = f.elements; f.reset(); f.dataset.new = "";
+  e.id.value = t.id; e.id.readOnly = true; e.name.value = t.name; e.esc_user.value = t.esc_user || "";
+  e.esc_password.dataset.oplaceholder = t.has_password ? "•••••••• (prazno = bez promjene)" : "upišite lozinku"; e.esc_password.placeholder = tr(e.esc_password.dataset.oplaceholder);
+  e.own_domains.value = t.own_domains.join(", "); e.feeds.value = t.feeds.join(", "); e.active.checked = !!t.active;
+  e.collect_every.value = String(t.collect_every ?? 5);
+  if (window.fillClientSelect) fillClientSelect(e.client_id, t.client_id);
+  $("#kTitle").textContent = tr("Uredi: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = false; $("#kDelete").classList.remove("hidden");
+}
+const tenantForm = () => { const e = $("#kForm").elements; return { id: e.id.value.trim().toLowerCase(), name: e.name.value, client_id: e.client_id.value, esc_user: e.esc_user.value,
+  esc_password: e.esc_password.value, own_domains: e.own_domains.value, feeds: e.feeds.value, collect_every: +e.collect_every.value, active: e.active.checked ? 1 : 0, is_new: $("#kForm").dataset.new === "1" }; };
+$("#kNew").onclick = newTenant;
+$("#kDelete").onclick = async () => {
+  const id = $("#kForm").elements.id.value;
+  const typed = prompt(t("Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.", {id}) + "\n\n" + t("Za potvrdu upišite oznaku klijenta:"));
+  if (typed === null) return;
+  const r = await post("/api/tenants/delete", { id, confirm: typed.trim() });
+  if (r.error) return note("#kMsg", r.error, false);
+  newTenant(); await loadTenants(); await loadDomFilter(); note("#kMsg", t("Klijent „{id}” je obrisan.", {id}), true);
+};
+$("#kSave").onclick = async () => {
+  const r = await post("/api/tenants/save", tenantForm());
+  if (r.error) return note("#kMsg", r.error, false);
+  $("#kForm").elements.esc_password.value = "";
+  await loadTenants(); editTenant(r.tenant); note("#kMsg", t("Spremljeno."), true);
+};
+$("#kTest").onclick = async () => { note("#kMsg", t("Provjeravam vezu…"), true);
+  const r = await post("/api/tenants/test", tenantForm());
+  note("#kMsg", `HTTP ${r.status}: ${r.message}` + (r.ok && $("#kForm").elements.esc_password.value ? " " + t("Kliknite Spremi da se lozinka spremi.") : ""), r.ok); };
+$("#kCollect").onclick = async () => {
+  const r = await post("/api/tenants/collect", { id: $("#kForm").elements.id.value, reset_hours: $("#kReset").value || null });
+  note("#kMsg", r.error || r.message + " " + t("Status se osvježava u tablici."), !r.error);
+  setTimeout(loadTenants, 4000); setTimeout(loadTenants, 15000);
+};
+$("#tenant").onchange = async () => { try { localStorage.setItem("esc-tenant", TEN()); } catch {}; $("#dom").value = ""; await loadDomFilter(); if (view === "report") resetReportForm(); loaders[view](); };
+
+// ---------------- Slanje maila (zajednička postavka) ----------------
+let MAIL = null;
+async function loadMail() {
+  MAIL = await (await fetch("/api/mail", { headers: { "X-ESC-Lang": LANG } })).json();
+  fillMail(); note("#mMsg", ""); note("#mCertMsg", "");
+}
+function fillMail() {
+  const e = $("#mForm").elements, m = MAIL;
+  e.provider.value = m.provider; e.sender.value = m.sender; e.sender_name.value = m.sender_name; e.enabled.checked = m.enabled;
+  e.smtp_host.value = m.smtp.host; e.smtp_port.value = m.smtp.port; e.smtp_security.value = m.smtp.security; e.smtp_user.value = m.smtp.username;
+  e.smtp_pass.value = ""; e.smtp_pass.placeholder = m.smtp.has_password ? tr("•••••••• (prazno = bez promjene)") : "";
+  e.smtp_verify.checked = m.smtp.tls_verify; e.tenant_id.value = m.m365.tenant_id; e.client_id.value = m.m365.client_id;
+  $("#mLegacy").innerHTML = m.legacy && m.provider !== "none" ? `<div class="msg ok" style="margin:0 0 12px">${esc(t("Trenutno se koriste postavke iz okoline (compose / config.json). Nakon spremanja vrijede postavke iz konzole."))}</div>` : "";
+  mailProv(); renderCert();
+}
+function mailProv() {
+  const p = $("#mForm").elements.provider.value;
+  document.querySelectorAll("#mForm .mgrp").forEach(g => g.classList.toggle("hidden", !g.dataset.p.split(" ").includes(p)));
+  $("#mCertCard").classList.toggle("hidden", p !== "m365"); $("#mSmtpCard").classList.toggle("hidden", p !== "smtp");
+}
+function renderCert() {
+  const c = MAIL && MAIL.cert;
+  $("#mCert").innerHTML = c ? `<table class="kv">
+      <tr><td class="muted">${t("Izvor")}</td><td>${c.source === "console" ? esc(t("generiran u konzoli (ključ šifriran u bazi)")) : esc(t("datoteka na poslužitelju: {p}", {p: c.path}))}</td></tr>
+      <tr><td class="muted">${t("Otisak (thumbprint)")}</td><td><code>${esc(c.thumbprint || c.error || "")}</code></td></tr>
+      <tr><td class="muted">${t("Vrijedi do")}</td><td class="${c.not_after && c.not_after * 1000 - Date.now() < 30 * 864e5 ? "warn" : ""}">${dt(c.not_after)}</td></tr></table>`
+    : `<p class="warn">${t("Certifikat još nije napravljen.")}</p>`;
+  $("#mCertDl").classList.toggle("hidden", !c);
+  $("#mCertGen").textContent = t(c ? "Generiraj novi certifikat" : "Generiraj certifikat");
+}
+const mailForm = () => { const e = $("#mForm").elements; return { provider: e.provider.value, sender: e.sender.value, sender_name: e.sender_name.value, enabled: e.enabled.checked,
+  smtp: { host: e.smtp_host.value, port: e.smtp_port.value, security: e.smtp_security.value, username: e.smtp_user.value, password: e.smtp_pass.value, tls_verify: e.smtp_verify.checked },
+  m365: { tenant_id: e.tenant_id.value, client_id: e.client_id.value } }; };
+async function saveMail() {
+  const r = await post("/api/mail/save", mailForm());
+  if (r.error) { note("#mMsg", r.error, false); return false; }
+  MAIL = r.mail; fillMail(); return true;
+}
+$("#mForm").elements.provider.onchange = mailProv;
+$("#mForm").elements.smtp_security.onchange = e => { const p = $("#mForm").elements.smtp_port; if (["25", "465", "587", ""].includes(p.value)) p.value = {ssl: 465, none: 25}[e.target.value] || 587; };
+$("#mSave").onclick = async () => { if (await saveMail()) note("#mMsg", t("Spremljeno."), true); };
+$("#mTest").onclick = async () => { if (!(await saveMail())) return; note("#mMsg", t("Provjeravam vezu…"), true);
+  const r = await post("/api/mail/test", {}); note("#mMsg", r.error || r.message, !r.error && r.ok); };
+$("#mSend").onclick = async () => { const to = $("#mTo").value.trim(); if (!to) return note("#mMsg", t("Upišite adresu za probnu poruku."), false);
+  if (!(await saveMail())) return; note("#mMsg", t("šaljem…"), true);
+  const r = await post("/api/mail/test", { to }); note("#mMsg", r.error || r.message, !r.error && r.ok); };
+$("#mCertGen").onclick = async () => {
+  const has = !!(MAIL && MAIL.cert);
+  if (has && !confirm(t("Novi certifikat zamjenjuje postojeći. Slanje preko M365 radi tek kad novi .cer uploadate u Entra app (Certificates & secrets). Nastaviti?"))) return;
+  $("#mCertGen").disabled = true; note("#mCertMsg", t("radim…"), true);
+  const r = await post("/api/mail/cert", { replace: has });
+  $("#mCertGen").disabled = false;
+  if (r.error) return note("#mCertMsg", r.error, false);
+  MAIL.cert = r.cert; renderCert(); note("#mCertMsg", t("Certifikat je napravljen. Preuzmite .cer i uploadajte ga u Entra app registraciju."), true);
+};
+$("#mCertDl").onclick = () => { location.href = "/api/mail/cert.cer"; };
+
+const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
+                  report: loadReport, tenants: loadTenants, mail: loadMail };
+function show(v) {
+  view = v;
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
+  document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
+  if (v !== "overview") $("#banner").classList.add("hidden");
+  ["#days", "#dir"].forEach(x => $(x).classList.toggle("hidden", v === "report" || v === "tenants" || v === "mail"));
+  $("#dom").classList.toggle("hidden", v === "report" || v === "tenants" || v === "mail" || +($("#dom").dataset.n || 0) < 2);
+  try { localStorage.setItem("esc-view", v); } catch {}
+}
+document.querySelectorAll("header button[data-v]").forEach(b => b.onclick = () => { closeMenus(); show(b.dataset.v); loaders[b.dataset.v](); });
+const closeMenus = (except) => document.querySelectorAll("header .dd.open").forEach(d => { if (d !== except) d.classList.remove("open"); });
+document.querySelectorAll("header .ddb").forEach(b => b.onclick = e => { const d = b.parentElement; closeMenus(d); d.classList.toggle("open"); });
+document.addEventListener("click", e => { if (!e.target.closest("header .dd")) closeMenus(); });
+["#days", "#dir", "#dom"].forEach(s => $(s).onchange = () => loaders[view]());
+["#tCat", "#tSev"].forEach(s => $(s).onchange = loadThreats);
+$("#qKind").onchange = loadQuarantine; $("#qGo").onclick = loadQuarantine; $("#qText").onkeydown = e => { if (e.key === "Enter") loadQuarantine(); };
+$("#sForm").onsubmit = e => { e.preventDefault(); loadSearch(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#drawer").classList.remove("open"); closeMenus(); } });
+CATS.forEach(c => { $("#tCat").add(new Option(t(c), c)); $("#sForm").elements.category.add(new Option(t(c), c)); });
+function relabelCats() { ["#tCat", "#sForm select[name=category]"].forEach(s => [...$(s).options].forEach(o => { if (o.value) o.text = t(o.value); else o.text = t("Sve kategorije"); })); }
+$("#lang").onchange = () => {
+  LANG = $("#lang").value === "hr" ? "hr" : "en"; try { localStorage.setItem("esc-lang", LANG); } catch {}
+  applyLang(); relabelCats(); fillSelects();
+  $("#rSave").textContent = t($("#rSave").dataset.edit ? "Spremi izmjene" : "Spremi i zakaži");
+  if (!$("#rForm").elements.id.value) $("#rForm").elements.lang.value = LANG;
+  const e = $("#kForm").elements; if (e.id.readOnly) { const k = TENANTS.find(x => x.id === e.id.value); if (k) $("#kTitle").textContent = t("Uredi: {n}", {n: k.name}); } else $("#kTitle").textContent = t("Novi ESC tenant");
+  $("#drawer").classList.remove("open"); note("#rMsg", ""); note("#kMsg", ""); closeMenus();
+  loadDomFilter(); loaders[view]();
+};
+applyLang(); fillSelects(); $("#rForm").elements.lang.value = LANG;
+let start = "overview"; try { start = localStorage.getItem("esc-view") || "overview"; } catch {}
+// platforms.js (učitava se nakon ove skripte) definira bootApp: klijenti, filtrirani tenanti, SES tenanti
+document.addEventListener("DOMContentLoaded", () => (window.bootApp ? bootApp() : loadTenantsList().then(loadDomFilter))
+  .then(() => { show(loaders[start] ? start : "overview"); loaders[view](); }));
+</script>
+<script src="platforms.js"></script>
+<script src="ses-report.js"></script>
+</body>
+</html>
