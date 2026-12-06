@@ -38,6 +38,8 @@ def main():
     if a.clear:
         for tb, col in (("ses_event", "uuid"), ("ses_incident", "uid"), ("ses_device", "id")):
             con.execute(f"DELETE FROM {tb} WHERE {col} LIKE 'demo-%'")
+        con.execute("DELETE FROM ses_daily")
+        ses_db.rebuild_daily(con)
         con.commit()
         print("SES demo data deleted.")
         return
@@ -81,6 +83,7 @@ def main():
                                                                                             "Credential access attempt", "Ransomware behaviour"]),
                                      "device_names": [random.choice(devs)["name"]]}, now)
     ses_db.set_state(con, "devices_at", now)
+    ses_db.rebuild_daily(con)
     con.commit()
     print(f"SES demo: {n} events, {len(devs)} devices, 12 incidents for client {a.tenant}.")
 

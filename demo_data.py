@@ -177,7 +177,7 @@ def main():
                 continue
             esc_db.ingest_record(con, "demo", make_record(ts, i), ts)
             i += 1
-    esc_db.rebuild_daily_agg(con)
+    esc_db.rebuild_daily_agg(con, args.days + 1)   # aggregates for the whole demo range; retention trims details later
     con.commit()
     print(f"Generated {i} demo messages for tenant '{t['id']}' ({tenants.tenant_db_path(t)})")
 

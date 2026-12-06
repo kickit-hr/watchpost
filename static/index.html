@@ -131,12 +131,13 @@
     <select id="days" title="Period">
       <option value="1">Last 24 h</option><option value="7">7 days</option>
       <option value="30" selected>30 days</option><option value="90">90 days</option>
+      <option value="180">6 months</option><option value="365">12 months</option>
     </select>
     <select id="dir" title="Direction">
       <option value="all">All directions</option><option value="in">Inbound</option><option value="out">Outbound</option>
     </select>
     <div class="dd"><button type="button" class="ddb">Settings <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="status">Status</button>
+      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="status">Status</button>
         <div class="ddsep"></div><div class="ddlbl">Language</div>
         <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
         <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
@@ -306,6 +307,8 @@
             <option value="1440">every 24 hours</option><option value="0">manual</option></select>
             <div class="muted" style="font-size:12px">Automatic collection is done by the background worker; “manual” = only the Collect now button.</div></div>
           <label>Active</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="active" checked> collect data</label>
+          <label>Data retention</label><div><input name="retention_days" type="number" min="7" max="365" style="width:160px">
+            <div class="muted" style="font-size:12px">days of detail data (messages, incidents, clicks); empty = global setting</div></div>
           <label></label>
           <div class="row">
             <button type="button" class="btn sec" id="kTest">Test connection</button>
@@ -386,6 +389,36 @@
       </div>
     </div>
   </section>
+  <section id="v-retention" class="hidden">
+    <div class="grid two">
+      <div class="card">
+        <h2>Data retention</h2>
+        <p class="muted" style="margin-top:0">Applies to all tenants unless a tenant has its own value (Email Security and Symantec Endpoint tenant settings).</p>
+        <form id="retForm" class="form" onsubmit="return false" autocomplete="off">
+          <label>Email Security details</label><div><div class="row"><input name="esc_detail" type="number" min="7" max="365" style="width:110px"><span class="muted">days</span></div>
+            <div class="muted" style="font-size:12px">messages, attachments and links, incidents, clicks, raw JSON (personal data)</div></div>
+          <label>Email Security daily counts</label><div><div class="row"><input name="esc_agg" type="number" min="90" max="1100" style="width:110px"><span class="muted">days</span></div>
+            <div class="muted" style="font-size:12px">counts per day, category and direction (no personal data); used for 6 and 12 month periods</div></div>
+          <label>Symantec Endpoint details</label><div><div class="row"><input name="ses_detail" type="number" min="7" max="365" style="width:110px"><span class="muted">days</span></div>
+            <div class="muted" style="font-size:12px">events and incidents (device and user names)</div></div>
+          <label>Symantec Endpoint daily counts</label><div><div class="row"><input name="ses_agg" type="number" min="90" max="1100" style="width:110px"><span class="muted">days</span></div>
+            <div class="muted" style="font-size:12px">counts per day and severity (no personal data)</div></div>
+          <label></label>
+          <div class="row"><button type="button" class="btn" id="retSave">Save</button><button type="button" class="btn sec" id="retDefaults">Default values</button></div>
+        </form>
+        <div id="retMsg"></div>
+      </div>
+      <div class="card">
+        <h2>How retention works</h2>
+        <ul class="steps">
+          <li>Older data is deleted automatically every hour and after every collection.</li>
+          <li>A shorter retention permanently deletes older data. A longer retention does not bring back data that was already deleted; the Data Feed itself keeps only 7 days.</li>
+          <li>Periods longer than the detail retention (for example 6 or 12 months) show totals and charts from daily counts; lists, top lists and message details cover only the detail retention.</li>
+          <li>Keep personal data only as long as you need it (GDPR, storage limitation). Clients with stricter contracts can get a shorter value per tenant.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
 </main>
 </div>
 </div>
@@ -452,6 +485,33 @@ const HR = {
   "Threats": "Prijetnje",
   "Threats (malware + phishing)": "Prijetnje (malware + phishing)",
   "Showing demo data (the collector has not run yet).": "Prikazani su demo podaci (kolektor još nije pokrenut).",
+  "6 months": "6 mjeseci",
+  "12 months": "12 mjeseci",
+  "Data retention": "Retencija podataka",
+  "days of detail data (messages, incidents, clicks); empty = global setting": "dana detaljnih podataka (poruke, incidenti, klikovi); prazno = globalna postavka",
+  "global": "globalno",
+  "global ({n} days)": "globalno ({n} dana)",
+  "Applies to all tenants unless a tenant has its own value (Email Security and Symantec Endpoint tenant settings).": "Vrijedi za sve tenante osim onih koji imaju vlastitu vrijednost (postavke Email Security i Symantec Endpoint tenanta).",
+  "Email Security details": "Email Security detalji",
+  "Email Security daily counts": "Email Security dnevne brojke",
+  "Symantec Endpoint details": "Symantec Endpoint detalji",
+  "Symantec Endpoint daily counts": "Symantec Endpoint dnevne brojke",
+  "days": "dana",
+  "messages, attachments and links, incidents, clicks, raw JSON (personal data)": "poruke, privici i linkovi, incidenti, klikovi, sirovi JSON (osobni podaci)",
+  "counts per day, category and direction (no personal data); used for 6 and 12 month periods": "brojke po danu, kategoriji i smjeru (bez osobnih podataka); koriste se za razdoblja od 6 i 12 mjeseci",
+  "events and incidents (device and user names)": "događaji i incidenti (nazivi uređaja i korisnika)",
+  "counts per day and severity (no personal data)": "brojke po danu i ozbiljnosti (bez osobnih podataka)",
+  "Default values": "Zadane vrijednosti",
+  "How retention works": "Kako radi retencija",
+  "Older data is deleted automatically every hour and after every collection.": "Stariji podaci brišu se automatski svakih sat vremena i nakon svakog prikupljanja.",
+  "A shorter retention permanently deletes older data. A longer retention does not bring back data that was already deleted; the Data Feed itself keeps only 7 days.": "Kraća retencija trajno briše starije podatke. Dulja retencija ne vraća već obrisane podatke; sam Data Feed čuva samo 7 dana.",
+  "Periods longer than the detail retention (for example 6 or 12 months) show totals and charts from daily counts; lists, top lists and message details cover only the detail retention.": "Razdoblja dulja od retencije detalja (npr. 6 ili 12 mjeseci) prikazuju zbrojeve i grafove iz dnevnih brojki; popisi, top liste i detalji poruka pokrivaju samo retenciju detalja.",
+  "Keep personal data only as long as you need it (GDPR, storage limitation). Clients with stricter contracts can get a shorter value per tenant.": "Osobne podatke čuvajte samo koliko je potrebno (GDPR, ograničenje pohrane). Klijenti sa strožim ugovorom mogu imati kraću vrijednost po tenantu.",
+  "A shorter retention permanently deletes older data. Confirm to continue.": "Kraća retencija trajno briše starije podatke. Potvrdite za nastavak.",
+  "Retention was shortened: data older than the new limit will be deleted now. This cannot be undone. Continue?": "Retencija je skraćena: podaci stariji od nove granice bit će odmah obrisani. To se ne može poništiti. Nastaviti?",
+  "Data retention: {n} days": "Retencija podataka: {n} dana",
+  "Totals and charts for this period come from daily counts. Lists and details cover only the last {n} days (data retention).": "Zbrojevi i grafovi za ovo razdoblje dolaze iz dnevnih brojki. Popisi i detalji pokrivaju samo zadnjih {n} dana (retencija podataka).",
+  "details: last {n} days": "detalji: zadnjih {n} dana",
   "Attachments and links": "Prilozi i linkovi",
   "Recipient": "Primatelj",
   "Recipients": "Primatelji",
@@ -698,6 +758,7 @@ function applyLang() {
 }
 document.querySelectorAll(".ddl").forEach(b => b.onclick = () => { $("#lang").value = b.dataset.lang; $("#lang").onchange(); });
 
+const AGG_NOTE = "Totals and charts for this period come from daily counts. Lists and details cover only the last {n} days (data retention).";
 const CAT = {"Malware":"--c-malware","Phishing/BEC":"--c-phish","Spam":"--c-spam","Policy":"--c-policy","Other":"--c-other","Clean":"--c-clean"};
 const CATS = Object.keys(CAT);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -774,6 +835,8 @@ async function loadOverview() {
   if (!s.total) { banner.classList.remove("hidden"); banner.innerHTML = t("No data. Run <b>python demo_data.py</b> for a demo or <b>python esc_collector.py</b> for real data."); }
   else if (s.last_run === null) { banner.classList.remove("hidden"); banner.textContent = t("Showing demo data (the collector has not run yet)."); }
   else banner.classList.add("hidden");
+  if (s.agg) { banner.classList.remove("hidden");
+    banner.innerHTML += (banner.innerHTML ? "<br>" : "") + esc(t(AGG_NOTE, {n: s.detail_days})); }
   const c = s.categories, threats = (c["Malware"]||0) + (c["Phishing/BEC"]||0);
   const k = [
     ["Total messages", s.total, "--accent", {}],
@@ -1038,7 +1101,8 @@ async function loadTenantsList(keep) {
   return d;
 }
 async function loadTenants() {
-  const d = await loadTenantsList();
+  const [d] = await Promise.all([loadTenantsList(), loadRetentionInfo()]);
+  $("#kForm").elements.retention_days.placeholder = RET ? t("global ({n} days)", {n: RET.values.esc_detail}) : t("global");
   $("#kKey").textContent = d.crypto_ok ? t("Encryption master key: {k} (back it up; without it, passwords must be entered again).", {k: d.key_source})
     : t("WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt");
   $("#kTable").innerHTML = th(["Tenant", "ESC user", "Password", "Collection", "Last collection", ""]) +
@@ -1060,12 +1124,13 @@ function editTenant(t) {
   e.id.value = t.id; e.id.readOnly = true; e.name.value = t.name; e.esc_user.value = t.esc_user || "";
   e.esc_password.dataset.oplaceholder = t.has_password ? "•••••••• (empty = no change)" : "enter password"; e.esc_password.placeholder = tr(e.esc_password.dataset.oplaceholder);
   e.own_domains.value = t.own_domains.join(", "); e.feeds.value = t.feeds.join(", "); e.active.checked = !!t.active;
-  e.collect_every.value = String(t.collect_every ?? 5);
+  e.collect_every.value = String(t.collect_every ?? 5); e.retention_days.value = t.retention_days || "";
   if (window.fillClientSelect) fillClientSelect(e.client_id, t.client_id);
   $("#kTitle").textContent = tr("Edit: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = false; $("#kDelete").classList.remove("hidden");
 }
 const tenantForm = () => { const e = $("#kForm").elements; return { id: e.id.value.trim().toLowerCase(), name: e.name.value, client_id: e.client_id.value, esc_user: e.esc_user.value,
-  esc_password: e.esc_password.value, own_domains: e.own_domains.value, feeds: e.feeds.value, collect_every: +e.collect_every.value, active: e.active.checked ? 1 : 0, is_new: $("#kForm").dataset.new === "1" }; };
+  esc_password: e.esc_password.value, own_domains: e.own_domains.value, feeds: e.feeds.value, collect_every: +e.collect_every.value, active: e.active.checked ? 1 : 0,
+  retention_days: e.retention_days.value, is_new: $("#kForm").dataset.new === "1" }; };
 $("#kNew").onclick = newTenant;
 $("#kDelete").onclick = async () => {
   const id = $("#kForm").elements.id.value;
@@ -1076,7 +1141,7 @@ $("#kDelete").onclick = async () => {
   newTenant(); await loadTenants(); await loadDomFilter(); note("#kMsg", t("Client “{id}” has been deleted.", {id}), true);
 };
 $("#kSave").onclick = async () => {
-  const r = await post("/api/tenants/save", tenantForm());
+  const r = await postConfirm("/api/tenants/save", tenantForm()); if (r.cancelled) return;
   if (r.error) return note("#kMsg", r.error, false);
   $("#kForm").elements.esc_password.value = "";
   await loadTenants(); editTenant(r.tenant); note("#kMsg", t("Saved."), true);
@@ -1148,16 +1213,45 @@ $("#mCertGen").onclick = async () => {
 };
 $("#mCertDl").onclick = () => { location.href = "/api/mail/cert.cer"; };
 
+// ---------------- Data retention (application-wide, per-tenant override) ----------------
+let RET = null;
+async function loadRetentionInfo() {
+  try { RET = await (await fetch("/api/retention", { headers: { "X-ESC-Lang": LANG } })).json(); } catch { RET = null; }
+  return RET;
+}
+async function loadRetention() {
+  await loadRetentionInfo(); if (!RET) return;
+  const e = $("#retForm").elements; Object.entries(RET.values).forEach(([k, v]) => { if (e[k]) e[k].value = v; }); note("#retMsg", "");
+}
+// posts, and if the server asks for confirmation of a shorter retention, asks the user and posts again
+async function postConfirm(url, body) {
+  let r = await post(url, body);
+  if (r.error && r.confirm) {
+    if (!confirm(t("Retention was shortened: data older than the new limit will be deleted now. This cannot be undone. Continue?"))) return { cancelled: true };
+    r = await post(url, Object.assign({}, body, { confirm_shrink: true }));
+  }
+  return r;
+}
+window.postConfirm = postConfirm; window.loadRetentionInfo = loadRetentionInfo; window.retGlobal = k => RET ? RET.values[k] : null;
+$("#retSave").onclick = async () => {
+  const e = $("#retForm").elements, body = {}; ["esc_detail", "esc_agg", "ses_detail", "ses_agg"].forEach(k => body[k] = +e[k].value);
+  const r = await postConfirm("/api/retention/save", body); if (r.cancelled) return;
+  if (r.error) return note("#retMsg", r.error, false);
+  RET = r.retention; loadRetention(); note("#retMsg", t("Saved."), true);
+};
+$("#retDefaults").onclick = () => { const e = $("#retForm").elements; if (RET) Object.entries(RET.defaults).forEach(([k, v]) => { if (e[k]) e[k].value = v; }); };
+
 const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
-                  report: loadReport, tenants: loadTenants, mail: loadMail };
+                  report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention };
 function show(v) {
   view = v;
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
   document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
   if (v !== "overview") $("#banner").classList.add("hidden");
-  ["#days", "#dir"].forEach(x => $(x).classList.toggle("hidden", v === "report" || v === "tenants" || v === "mail"));
-  $("#dom").classList.toggle("hidden", v === "report" || v === "tenants" || v === "mail" || +($("#dom").dataset.n || 0) < 2);
+  const noPeriod = ["report", "tenants", "mail", "retention"].includes(v);
+  ["#days", "#dir"].forEach(x => $(x).classList.toggle("hidden", noPeriod));
+  $("#dom").classList.toggle("hidden", noPeriod || +($("#dom").dataset.n || 0) < 2);
   try { localStorage.setItem("esc-view", v); } catch {}
 }
 document.querySelectorAll("header button[data-v]").forEach(b => b.onclick = () => { closeMenus(); show(b.dataset.v); loaders[b.dataset.v](); });

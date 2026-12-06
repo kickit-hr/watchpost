@@ -13,7 +13,9 @@ import time
 
 import esc_db
 
-RETENTION_DAYS = 90
+RETENTION_DAYS = 90             # default; effective values come from retention.py
+AGG_RETENTION_DAYS = 400
+DET_SQL = "(threat_name IS NOT NULL OR severity_id>=4)"   # a detection, as on the overview
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ses_event (
@@ -61,6 +63,10 @@ CREATE TABLE IF NOT EXISTS ses_run (
     kind TEXT, started_at INTEGER, status TEXT, records INTEGER, requests INTEGER, note TEXT
 );
 CREATE TABLE IF NOT EXISTS ses_state (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS ses_daily (      -- daily counts, no personal data; kept longer than events
+    day TEXT, severity_id INTEGER, det INTEGER, cnt INTEGER,
+    PRIMARY KEY (day, severity_id, det)
+);
 """
 
 
@@ -232,8 +238,25 @@ def ingest_device(con, d, now=None):
     return 1
 
 
-def apply_retention(con):
-    cut = int(time.time()) - RETENTION_DAYS * 86400
+def rebuild_daily(con, detail_days=RETENTION_DAYS):
+    """Recomputes ses_daily from events (same rules as esc_db.rebuild_daily_agg)."""
+    import esc_db
+    start, complete = esc_db.rebuild_start(con, "ses_event", detail_days)
+    if not start:
+        return
+    con.execute(f"DELETE FROM ses_daily WHERE day {'>=' if complete else '>'} ?", (start,))
+    con.execute(
+        f"""INSERT INTO ses_daily(day, severity_id, det, cnt)
+            SELECT date(ts, 'unixepoch'), COALESCE(severity_id, 0), {DET_SQL}, COUNT(*) FROM ses_event
+            WHERE ts >= strftime('%s', ?) GROUP BY 1, 2, 3
+            ON CONFLICT(day, severity_id, det) DO UPDATE SET cnt = MAX(cnt, excluded.cnt)""",
+        (start,),
+    )
+
+
+def apply_retention(con, detail_days=RETENTION_DAYS, agg_days=AGG_RETENTION_DAYS):
+    cut = int(time.time()) - int(detail_days) * 86400
     con.execute("DELETE FROM ses_event WHERE ts < ?", (cut,))
     con.execute("DELETE FROM ses_incident WHERE COALESCE(modified, created) < ?", (cut,))
     con.execute("DELETE FROM ses_run WHERE started_at < ?", (cut,))
+    con.execute("DELETE FROM ses_daily WHERE day < date('now', ?)", (f"-{int(agg_days)} days",))
