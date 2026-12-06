@@ -67,6 +67,24 @@
   .catpick .only { margin-left: auto; font-size: 12px; color: var(--muted); visibility: hidden; padding: 0 2px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; }
   .catpick label:hover .only { visibility: visible; }
   .catpick .only:hover { color: var(--ink); text-decoration: underline; }
+  .setup { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+  .su-nav ol { list-style: none; padding: 0; margin: 0 0 12px; }
+  .su-nav li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .su-nav li.cur { background: var(--bg); font-weight: 600; color: var(--ink); }
+  .su-nav li .n { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: 0 0 22px; }
+  .su-nav li.done .n { background: var(--ok, #1F7A5C); border-color: transparent; color: #fff; }
+  .su-body h2 { margin-top: 0; }
+  .su-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); gap: 8px; }
+  table.envchk { width: 100%; border-collapse: collapse; }
+  .envchk td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+  .envchk .lv { width: 18px; } .envchk .lv span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+  .lv-ok { background: #2da44e; } .lv-warn { background: #d4a72c; } .lv-bad { background: #e5534b; }
+  .su-cmd { font-family: var(--mono, monospace); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; white-space: pre-wrap; word-break: break-all; }
+  .setup-bar { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: #FFF7E6; border: 1px solid #F3D9A4; font-size: 13px; }
+  .alerts { display: grid; gap: 8px; margin: 0 0 14px; }
+  .alert { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 8px; font-size: 13px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .alert.bad { border-color: #F1B5B0; background: #FDF1F0; } .alert.warn { border-color: #F3D9A4; background: #FFF9EC; }
+  @media (max-width: 900px) { .setup { grid-template-columns: 1fr; } }
   .logo-prev { width: 180px; height: 64px; border: 1px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; }
   .logo-prev img { max-width: 160px; max-height: 44px; }
   .o-prev { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; background: #fff; }
@@ -168,6 +186,7 @@
 </header>
 
 <main>
+  <div id="setupBar" class="setup-bar hidden" data-dyn></div>
   <div id="banner" class="banner hidden"></div>
 
   <section id="v-overview">
@@ -246,7 +265,8 @@
     <div class="grid two">
       <div class="card"><h2>Database</h2><div id="stCounts"></div></div>
       <div class="card"><h2>Collector runs</h2><div class="scroll"><table id="stRuns"></table></div></div>
-      <div class="card"><h2>About</h2><p class="muted" id="stAbout" data-dyn></p></div>
+      <div class="card"><h2>About</h2><p class="muted" id="stAbout" data-dyn></p>
+        <button type="button" class="btn sec" id="stSetup">Open setup wizard</button></div>
     </div>
   </section>
 
@@ -413,6 +433,15 @@
         <p>For Microsoft 365 over SMTP: smtp.office365.com, STARTTLS, port 587 (requires SMTP AUTH on the mailbox). For an internal relay without login, leave the username empty.</p>
         <p class="muted">The connection test connects and logs in to the server but sends no message.</p>
       </div>
+    </div>
+  </section>
+  <section id="v-setup" class="hidden">
+    <div class="setup">
+      <div class="card su-nav"><h2>Setup</h2><ol id="suSteps" data-dyn></ol>
+        <p class="muted" style="font-size:12px">Everything can be changed later in Settings; this only guides the order.</p></div>
+      <div class="card su-body"><div id="suBody" data-dyn></div>
+        <div class="row su-foot"><button type="button" class="btn sec" id="suPrev">Back</button><span style="flex:1"></span>
+          <button type="button" class="linkbtn" id="suSkip">Skip setup</button><button type="button" class="btn" id="suNext">Next</button></div></div>
     </div>
   </section>
   <section id="v-organization" class="hidden">
@@ -850,6 +879,70 @@ const HR = {
   "Sender address": "Adresa pošiljatelja",
   "Sender name": "Ime pošiljatelja",
   "Organisation": "Organizacija",
+  "Setup": "Postavljanje",
+  "Everything can be changed later in Settings; this only guides the order.": "Sve se kasnije može promijeniti u Postavkama; ovdje se samo vodi redoslijed.",
+  "Back": "Natrag",
+  "Skip setup": "Preskoči postavljanje",
+  "Finish setup": "Završi postavljanje",
+  "Open setup wizard": "Otvori čarobnjak za postavljanje",
+  "Step {n} of {m}: {s}": "Korak {n} od {m}: {s}",
+  "Back to setup": "Natrag na postavljanje",
+  "Check the environment": "Provjera okoline",
+  "Organisation and logo": "Organizacija i logo",
+  "First client and tenant": "Prvi klijent i tenant",
+  "First report schedule": "Prvi raspored izvještaja",
+  "Running checks…": "Provjera u tijeku…",
+  "Data folder writable": "Mapa s podacima je zapisiva",
+  "Report folder writable": "Mapa s izvještajima je zapisiva",
+  "Master key": "Glavni ključ",
+  "Free disk space": "Slobodan prostor na disku",
+  "Browser for PDF reports": "Preglednik za PDF izvještaje",
+  "Clock and time zone": "Sat i vremenska zona",
+  "Kept in the data folder: mount ./secrets:/secrets or back the key up separately.": "Čuva se u mapi s podacima: montirajte ./secrets:/secrets ili ključ sigurnosno kopirajte zasebno.",
+  "Back it up separately from the data: without it, stored passwords must be entered again.": "Sigurnosno ga kopirajte odvojeno od podataka: bez njega se spremljene lozinke moraju ponovno upisati.",
+  "Chromium or Edge not found: reports are HTML only (set WATCHPOST_BROWSER).": "Chromium ili Edge nije pronađen: izvještaji su samo HTML (postavite WATCHPOST_BROWSER).",
+  "Needed only for this platform. Allow outbound HTTPS (443) or set WATCHPOST_PROXY.": "Potrebno samo za ovu platformu. Dopustite izlazni HTTPS (443) ili postavite WATCHPOST_PROXY.",
+  "Could not compare with an internet server.": "Usporedba s poslužiteljem na internetu nije uspjela.",
+  "Report schedules use this time zone (TZ).": "Rasporedi izvještaja koriste ovu vremensku zonu (TZ).",
+  "Fix the server clock (NTP): API sign-in fails with a wrong clock.": "Ispravite sat poslužitelja (NTP): s pogrešnim satom prijava na API ne uspijeva.",
+  "Check the owner of the folder (PUID/PGID).": "Provjerite vlasnika mape (PUID/PGID).",
+  "Watchpost checks that it can store data, encrypt credentials, create PDF reports and reach the cloud services. Yellow lines matter only for the platforms you use.": "Watchpost provjerava može li spremati podatke, šifrirati vjerodajnice, izrađivati PDF izvještaje i doći do cloud servisa. Žuti redovi važni su samo za platforme koje koristite.",
+  "Run checks again": "Ponovi provjeru",
+  "Create test PDF": "Izradi probni PDF",
+  "Creating PDF…": "Izrada PDF-a…",
+  "PDF created": "PDF je izrađen",
+  "Your name, logo and colour appear in the console, in reports and in report e-mails.": "Vaš naziv, logo i boja prikazuju se u konzoli, izvještajima i mailovima s izvještajima.",
+  "Organisation: {n}": "Organizacija: {n}",
+  "logo uploaded": "logo učitan",
+  "no logo yet": "logo još nije učitan",
+  "Not set yet.": "Još nije postavljeno.",
+  "Open Organisation settings": "Otvori postavke organizacije",
+  "Reports can be sent by SMTP or Microsoft 365 (Graph). You can skip this and only download reports from the console.": "Izvještaji se mogu slati preko SMTP-a ili Microsoft 365 (Graph). Ovo možete preskočiti i izvještaje samo preuzimati iz konzole.",
+  "Configured: {p}": "Postavljeno: {p}",
+  "automatic sending on": "automatsko slanje uključeno",
+  "automatic sending off": "automatsko slanje isključeno",
+  "Skipped.": "Preskočeno.",
+  "Open Outgoing mail": "Otvori slanje maila",
+  "Skip, no e-mail": "Preskoči, bez maila",
+  "Microsoft 365: preparation script": "Microsoft 365: skripta za pripremu",
+  "Generate the certificate in Outgoing mail and download the .cer.": "U Slanju maila generirajte certifikat i preuzmite .cer.",
+  "Download the script and run it in PowerShell as an Exchange and application administrator. -WhatIf only shows the changes; run it again without -WhatIf, and with -Remove to undo.": "Preuzmite skriptu i pokrenite je u PowerShellu kao administrator Exchangea i aplikacija. -WhatIf samo prikazuje promjene; zatim je pokrenite bez -WhatIf, a s -Remove za poništavanje.",
+  "Enter the Tenant ID and Client ID it prints in Outgoing mail, then Save and test connection. Exchange applies the right within 30 minutes to 2 hours.": "Tenant ID i Client ID koje ispiše upišite u Slanje maila, pa Spremi i testiraj vezu. Exchange pravo primjenjuje za 30 minuta do 2 sata.",
+  "Download Setup-WatchpostMailer.ps1": "Preuzmi Setup-WatchpostMailer.ps1",
+  "Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant. Use Test connection, then Collect now.": "Dodajte klijenta (organizaciju za koju su izvještaji), zatim njegov Email Security i/ili Symantec Endpoint tenant. Upotrijebite Testiraj vezu, pa Prikupi sada.",
+  "Clients: {c} · Email Security tenants: {e} · Symantec Endpoint tenants: {s}": "Klijenti: {c} · Email Security tenanti: {e} · Symantec Endpoint tenanti: {s}",
+  "Email Security tenants": "Email Security tenanti",
+  "Symantec Endpoint tenants": "Symantec Endpoint tenanti",
+  "Schedule a weekly or monthly report per client: period, format, language, recipients.": "Zakažite tjedni ili mjesečni izvještaj po klijentu: razdoblje, format, jezik, primatelji.",
+  "Report schedules: {n}": "Rasporedi izvještaja: {n}",
+  "Open Reports": "Otvori izvještaje",
+  "Skip the setup wizard? You can open it again under Settings › Status.": "Preskočiti čarobnjak? Možete ga ponovno otvoriti pod Postavke › Status.",
+  "The Microsoft 365 mail certificate has expired.": "Certifikat za slanje maila preko Microsoft 365 je istekao.",
+  "The Microsoft 365 mail certificate expires in {n} days.": "Certifikat za slanje maila preko Microsoft 365 istječe za {n} dana.",
+  "Email Security collection failed for {t}: {s}": "Email Security prikupljanje nije uspjelo za {t}: {s}",
+  "No Email Security collection for {t} in the last {h} hours.": "Nema Email Security prikupljanja za {t} u zadnjih {h} sati.",
+  "Symantec Endpoint collection failed for {t}: {s}": "Symantec Endpoint prikupljanje nije uspjelo za {t}: {s}",
+  "Report schedule {t}: {s}": "Raspored izvještaja {t}: {s}",
   "Your name, logo and colour in the console, in HTML/PDF reports and in report e-mails. Clients see these in every report.": "Vaš naziv, logo i boja u konzoli, HTML/PDF izvještajima i mailovima s izvještajima. Klijenti ih vide u svakom izvještaju.",
   "Organisation name": "Naziv organizacije",
   "Website": "Web stranica",
@@ -870,6 +963,7 @@ const HR = {
   "The primary colour must stay readable on white (contrast at least 3:1).": "Primarna boja mora biti čitljiva na bijeloj podlozi (kontrast najmanje 3:1).",
   "The Watchpost name and licence stay only under Settings › Status › About.": "Naziv Watchpost i licenca ostaju samo pod Postavke › Status › O aplikaciji.",
   "About": "O aplikaciji",
+  "A personal side project, provided as-is: no support, no SLA, no warranty or liability (Apache License 2.0, sections 7 and 8).": "Osobni hobi projekt, daje se takav kakav jest (as-is): bez podrške, bez SLA-a, bez jamstva i odgovornosti (Apache License 2.0, odjeljci 7 i 8).",
   "The logo is larger than 200 KB.": "Logo je veći od 200 KB.",
   "Logo saved.": "Logo je spremljen.",
   "Logo removed.": "Logo je uklonjen.",
@@ -1130,7 +1224,8 @@ async function loadAuth() {
 
 async function loadStatus() {
   const v = (BRAND && BRAND.version) || "dev";
-  $("#stAbout").innerHTML = `Watchpost ${esc(v)} · Apache License 2.0 · © 2026 Kick IT d.o.o. · <a href="https://github.com/kickit-hr/watchpost" target="_blank" rel="noopener">github.com/kickit-hr/watchpost</a>`;
+  $("#stAbout").innerHTML = `Watchpost ${esc(v)} · Apache License 2.0 · © 2026 Kick IT d.o.o. · <a href="https://github.com/kickit-hr/watchpost" target="_blank" rel="noopener">github.com/kickit-hr/watchpost</a>
+    <br><br>${esc(t("A personal side project, provided as-is: no support, no SLA, no warranty or liability (Apache License 2.0, sections 7 and 8)."))}`;
   const d = await api("status");
   $("#stCounts").innerHTML = `<dl style="display:grid;grid-template-columns:160px 1fr;gap:4px 12px">` +
     [[t("Messages"), d.counts.message], [t("Incidents"), d.counts.incident], [t("Clicks"), d.counts.click_event], [t("Isolation events"), d.counts.isolation_event], [t("Raw records"), d.counts.raw_event]]
@@ -1397,6 +1492,98 @@ $("#mCertGen").onclick = async () => {
 };
 $("#mCertDl").onclick = () => { location.href = "/api/mail/cert.cer"; };
 
+// ---------------- Setup wizard (first start) ----------------
+let SETUP = null, SU_STEP = 0, SU_CHECKS = null;
+const SU = ["environment", "organization", "mail", "tenants", "reports"];
+const SU_TITLE = {environment: "Check the environment", organization: "Organisation and logo", mail: "Outgoing mail",
+  tenants: "First client and tenant", reports: "First report schedule"};
+async function loadSetupStatus() {
+  try { SETUP = await (await fetch("/api/setup", { headers: { "X-ESC-Lang": LANG } })).json(); } catch { SETUP = null; }
+  setupBar(); return SETUP;
+}
+window.loadSetupStatus = loadSetupStatus;
+function setupBar() {
+  const bar = $("#setupBar"), on = SETUP && !SETUP.done && view !== "setup";
+  bar.classList.toggle("hidden", !on);
+  if (on) { bar.innerHTML = `<b>${esc(t("Setup"))}</b><span>${esc(t("Step {n} of {m}: {s}", {n: SU_STEP + 1, m: SU.length, s: t(SU_TITLE[SU[SU_STEP]])}))}</span>
+    <span style="flex:1"></span><button type="button" class="btn sec" id="suBack">${esc(t("Back to setup"))}</button>`;
+    $("#suBack").onclick = () => goView("setup"); }
+}
+const goView = v => { closeMenus(); (window.goto || (x => { show(x); loaders[x](); }))(v); };
+const suBtn = (label, v) => `<button type="button" class="btn sec" data-suv="${v}">${esc(t(label))}</button>`;
+const suState = k => SETUP && SETUP.steps[k] ? SETUP.steps[k] : {};
+function suRenderNav() {
+  $("#suSteps").innerHTML = SU.map((k, i) => `<li data-i="${i}" class="${i === SU_STEP ? "cur" : ""} ${suState(k).done ? "done" : ""}">
+    <span class="n">${suState(k).done ? "✓" : i + 1}</span><span>${esc(t(SU_TITLE[k]))}</span></li>`).join("");
+  $("#suSteps").querySelectorAll("li").forEach(li => li.onclick = () => { SU_STEP = +li.dataset.i; suRender(); });
+}
+function suChecks() {
+  if (!SU_CHECKS) return `<p class="muted">${esc(t("Running checks…"))}</p>`;
+  return `<table class="envchk">${SU_CHECKS.checks.map(c => `<tr><td class="lv"><span class="lv-${c.level}"></span></td>
+    <td><b>${esc(t(c.label))}</b><div class="muted mono" style="font-size:12px">${esc(c.detail)}</div>${c.hint ? `<div style="font-size:12px">${esc(t(c.hint))}</div>` : ""}</td></tr>`).join("")}</table>`;
+}
+async function suRunChecks() {
+  SU_CHECKS = null; suRender();
+  SU_CHECKS = await post("/api/setup/check", {}); await loadSetupStatus(); suRender();
+}
+function suRender() {
+  const k = SU[SU_STEP], st = suState(k);
+  let h = `<h2>${SU_STEP + 1}. ${esc(t(SU_TITLE[k]))}</h2>`;
+  if (k === "environment") {
+    h += `<p class="muted">${esc(t("Watchpost checks that it can store data, encrypt credentials, create PDF reports and reach the cloud services. Yellow lines matter only for the platforms you use."))}</p>
+      ${suChecks()}<div class="row" style="margin-top:12px;gap:8px"><button type="button" class="btn sec" id="suRecheck">${esc(t("Run checks again"))}</button>
+      <button type="button" class="btn sec" id="suPdf">${esc(t("Create test PDF"))}</button></div><div id="suPdfMsg"></div>`;
+  } else if (k === "organization") {
+    h += `<p class="muted">${esc(t("Your name, logo and colour appear in the console, in reports and in report e-mails."))}</p>
+      <p>${st.done ? esc(t("Organisation: {n}", {n: st.name})) + (st.logo ? " · " + esc(t("logo uploaded")) : " · " + esc(t("no logo yet"))) : esc(t("Not set yet."))}</p>
+      ${suBtn("Open Organisation settings", "organization")}`;
+  } else if (k === "mail") {
+    const cmd = `.\\Setup-WatchpostMailer.ps1 -Mailbox ${SU_MAIL.sender || "reports@example.com"} -CertFile .\\watchpost-mailer.cer -WhatIf`;
+    h += `<p class="muted">${esc(t("Reports can be sent by SMTP or Microsoft 365 (Graph). You can skip this and only download reports from the console."))}</p>
+      <p>${st.done ? esc(t("Configured: {p}", {p: st.provider.toUpperCase()})) + " · " + esc(t(st.enabled ? "automatic sending on" : "automatic sending off"))
+        : esc(t(st.skipped ? "Skipped." : "Not set yet."))}</p>
+      <div class="row" style="gap:8px">${suBtn("Open Outgoing mail", "mail")}${st.done || st.skipped ? "" : `<button type="button" class="btn sec" id="suMailSkip">${esc(t("Skip, no e-mail"))}</button>`}</div>
+      <h3 style="margin-top:18px">${esc(t("Microsoft 365: preparation script"))}</h3>
+      <ol class="steps"><li>${esc(t("Generate the certificate in Outgoing mail and download the .cer."))}</li>
+        <li>${esc(t("Download the script and run it in PowerShell as an Exchange and application administrator. -WhatIf only shows the changes; run it again without -WhatIf, and with -Remove to undo."))}</li>
+        <li>${esc(t("Enter the Tenant ID and Client ID it prints in Outgoing mail, then Save and test connection. Exchange applies the right within 30 minutes to 2 hours."))}</li></ol>
+      <div class="su-cmd">${esc(cmd)}</div>
+      <p><a href="/tools/Setup-WatchpostMailer.ps1" download>${esc(t("Download Setup-WatchpostMailer.ps1"))}</a></p>`;
+  } else if (k === "tenants") {
+    h += `<p class="muted">${esc(t("Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant. Use Test connection, then Collect now."))}</p>
+      <p>${esc(t("Clients: {c} · Email Security tenants: {e} · Symantec Endpoint tenants: {s}", {c: st.clients || 0, e: st.esc || 0, s: st.ses || 0}))}</p>
+      <div class="row" style="gap:8px">${suBtn("Clients", "clients")}${suBtn("Email Security tenants", "tenants")}${suBtn("Symantec Endpoint tenants", "ses-settings")}</div>`;
+  } else {
+    h += `<p class="muted">${esc(t("Schedule a weekly or monthly report per client: period, format, language, recipients."))}</p>
+      <p>${st.done ? esc(t("Report schedules: {n}", {n: st.jobs})) : esc(t("Not set yet."))}</p>${suBtn("Open Reports", "report")}`;
+  }
+  $("#suBody").innerHTML = h;
+  $("#suBody").querySelectorAll("[data-suv]").forEach(b => b.onclick = () => goView(b.dataset.suv));
+  if ($("#suRecheck")) $("#suRecheck").onclick = suRunChecks;
+  if ($("#suPdf")) $("#suPdf").onclick = async () => { $("#suPdf").disabled = true; note("#suPdfMsg", t("Creating PDF…"), true);
+    const r = await post("/api/setup/pdf-test", {}); $("#suPdf").disabled = false; note("#suPdfMsg", r.ok ? t(r.detail.replace(/\(\d+ KB\)/, "").trim()) : r.detail || r.error, !!r.ok); };
+  if ($("#suMailSkip")) $("#suMailSkip").onclick = async () => { const r = await post("/api/setup/mark", {key: "mail_skipped", value: true}); SETUP = r.setup; suRender(); };
+  $("#suPrev").disabled = SU_STEP === 0;
+  $("#suNext").textContent = t(SU_STEP === SU.length - 1 ? "Finish setup" : "Next");
+  $("#suSkip").classList.toggle("hidden", !!(SETUP && SETUP.done));
+  suRenderNav();
+}
+let SU_MAIL = {};
+async function loadSetup() {
+  await loadSetupStatus();
+  try { const m = await (await fetch("/api/mail", { headers: { "X-ESC-Lang": LANG } })).json(); SU_MAIL = m.settings || m || {}; } catch { SU_MAIL = {}; }
+  if (SETUP && !SETUP.done && SU_STEP === 0 && !SU_CHECKS) { suRender(); suRunChecks(); return; }
+  if (SU_STEP === 0 && !SU_CHECKS) suRunChecks(); else suRender();
+}
+async function suFinish() {
+  const r = await post("/api/setup/mark", {key: "done", value: true}); SETUP = r.setup || SETUP; setupBar();
+  goView(window.goto ? "home" : "overview");
+}
+$("#suPrev").onclick = () => { if (SU_STEP > 0) { SU_STEP--; suRender(); } };
+$("#suNext").onclick = () => { if (SU_STEP < SU.length - 1) { SU_STEP++; suRender(); } else suFinish(); };
+$("#suSkip").onclick = () => { if (confirm(t("Skip the setup wizard? You can open it again under Settings › Status."))) suFinish(); };
+$("#stSetup").onclick = () => { SU_STEP = 0; SU_CHECKS = null; goView("setup"); };
+
 // ---------------- Organisation (white-label: name, logo, colour) ----------------
 let BRAND = null;
 function applyBranding(b) {
@@ -1529,9 +1716,10 @@ $("#pvDelete").onclick = async () => {
 
 const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
                   report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy,
-                  organization: loadOrganization };
+                  organization: loadOrganization, setup: loadSetup };
 function show(v) {
   view = v;
+  if (typeof setupBar === "function" && $("#setupBar")) setTimeout(setupBar);
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
   document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
@@ -1613,7 +1801,8 @@ applyLang(); fillSelects(); $("#rForm").elements.lang.value = LANG;
 let start = "overview"; try { start = localStorage.getItem("esc-view") || "overview"; } catch {}
 // platforms.js (loaded after this script) defines bootApp: clients, filtered tenants, SES tenants
 document.addEventListener("DOMContentLoaded", () => (window.bootApp ? bootApp() : loadTenantsList().then(loadDomFilter))
-  .then(() => { show(loaders[start] ? start : "overview"); loaders[view](); }));
+  .then(loadSetupStatus)
+  .then(st => { if (st && !st.done) start = "setup"; show(loaders[start] ? start : "overview"); loaders[view](); }));
 </script>
 <script src="platforms.js"></script>
 <script src="ses-report.js"></script>

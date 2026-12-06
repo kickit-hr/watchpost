@@ -271,6 +271,7 @@ const ago = ts => { if (!ts) return ""; const m = Math.max(0, Math.round((Date.n
   return m < 1 ? t("just now") : m < 60 ? t("{n} min ago", {n: m}) : m < 2880 ? t("{n} h ago", {n: Math.round(m / 60)}) : t("{n} d ago", {n: Math.round(m / 1440)}); };
 const sesApi = async (p, extra) => { const r = await fetch(`/api/ses/${p}?${params({s: SES_T(), c: CUR || "", ...(extra || {})})}`, { headers: { "X-ESC-Lang": LANG } }); return r.json(); };
 const goto = v => { show(v); loaders[v](); };
+window.goto = goto;
 
 // ---------------- platforms and views ----------------
 const ESC_VIEWS = ["overview", "threats", "clicks", "auth", "search", "quarantine", "top"];
@@ -283,7 +284,7 @@ const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["
     ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["status", "Status"]]};
 let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "status"];
+const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
@@ -398,6 +399,7 @@ sesTenSel.onchange = () => { try { localStorage.setItem("esc-ses-tenant", SES_T(
 // ---------------- sections (HTML is built in JS for translation) ----------------
 const SECTIONS = {
   home: () => `<div class="hhead"><h2 id="hTitle"></h2><span class="per" id="hSub"></span></div>
+    <div class="alerts" id="hAlerts"></div>
     <section class="verdict" id="hVerdict"></section>
     <div class="ledger" id="hLedger"></div>
     <div class="grid home3"><div class="card"><div class="ph"><h2>${t("Threats per day")}</h2><span>${t("email + endpoint · spam muted")}</span></div>
@@ -489,9 +491,19 @@ function openMsgOf(ref, tid) {
   if (tid && tid !== TEN() && escOfClient().some(x => x.id === tid)) { $("#tenant").value = tid; try { localStorage.setItem("esc-tenant", tid); } catch {} }
   openMsg(ref);
 }
+// warnings on the home page: certificate expiry, failed collection, failed report sending
+async function loadAlerts() {
+  let a = [];
+  try { a = (await (await fetch(`/api/alerts?c=${encodeURIComponent(CUR || "")}`, { headers: { "X-ESC-Lang": LANG } })).json()).alerts || []; } catch {}
+  const box = $("#hAlerts"); if (!box) return;
+  box.innerHTML = a.map(x => `<div class="alert ${x.level}" data-av="${esc(x.view)}"><span class="lv-${x.level}" style="width:9px;height:9px;border-radius:50%;flex:0 0 9px"></span>
+    <span>${esc(t(x.text, x.args))}</span></div>`).join("");
+  box.querySelectorAll("[data-av]").forEach(el => el.onclick = () => goto(el.dataset.av));
+}
 async function loadHome() {
   const c = cl(), days = +$("#days").value, E = escOfClient(), S = sesOfClient().filter(x => x.config && x.config.configured);
   $("#hTitle").innerHTML = `${esc(c ? c.name : "")} <span>— ${esc(t("security briefing"))}</span>`;
+  loadAlerts();
   const fd = d => LANG === "hr" ? `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}.` : `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
   const sub = (days === 1 ? t("last 24 h") : `${fd(new Date(Date.now() - (days - 1) * 864e5))} – ${fd(new Date())}`)
     + (E.length + S.length > 2 ? " · " + t("all client tenants") : "");
