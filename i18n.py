@@ -191,6 +191,14 @@ HR_EXACT = {
     'Retention must be a number of days.': 'Retencija mora biti broj dana.',
     'Aggregates must be kept at least as long as detail data.': 'Dnevne brojke moraju se čuvati barem jednako dugo kao detaljni podaci.',
     'A shorter retention permanently deletes older data. Confirm to continue.': 'Kraća retencija trajno briše starije podatke. Potvrdite za nastavak.',
+    'Colour must be a hex value such as #1E293B.': 'Boja mora biti heksadecimalna vrijednost, npr. #1E293B.',
+    'The primary colour is too light: text in this colour on white would be hard to read.': 'Primarna boja je presvijetla: tekst u toj boji na bijeloj podlozi bio bi teško čitljiv.',
+    'The logo could not be read.': 'Logo nije moguće pročitati.',
+    'Choose a logo file.': 'Odaberite datoteku s logom.',
+    'The logo is larger than 200 KB.': 'Logo je veći od 200 KB.',
+    'The logo must be a PNG, JPEG or SVG file.': 'Logo mora biti PNG, JPEG ili SVG datoteka.',
+    'The SVG contains scripts, links or embedded content. Export it as a plain SVG or PNG.': 'SVG sadrži skripte, poveznice ili ugrađeni sadržaj. Izvezite ga kao obični SVG ili PNG.',
+    'Request too large.': 'Zahtjev je prevelik.',
     'Enter an e-mail address or a user name (at least 3 characters).': 'Upišite e-mail adresu ili korisničko ime (barem 3 znaka).',
     'To delete, type the address or user name again.': 'Za brisanje ponovno upišite adresu ili korisničko ime.',
 }
@@ -198,6 +206,7 @@ HR_EXACT = {
 # (regex, replacement) applied in order to parts of a status
 HR_PATTERNS = [
     (r"Retention out of range: (?:\w+ )?(\d+)-(\d+) days\.", r"Retencija izvan raspona: \1-\2 dana."),
+    (r"Too long: \w+ \(max (\d+) characters\)\.", r"Predugo: najviše \1 znakova."),
     (r"Invalid domain: ", "Neispravna domena: "),
     (r"Invalid e-mail address: ", "Neispravna e-mail adresa: "),
     (r"A client with ID '([^']*)' already exists\.", r"Klijent s oznakom '\1' već postoji."),
