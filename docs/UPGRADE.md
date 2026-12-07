@@ -12,7 +12,7 @@ on start. Read [CHANGELOG.md](../CHANGELOG.md) before you upgrade.
    tar czf watchpost-backup-$(date +%Y%m%d).tgz data secrets .env
    ```
 
-2. Set the new version in `.env` (`WATCHPOST_VERSION=1.0.1`), then:
+2. Set the new version in `.env` (`WATCHPOST_VERSION=1.0.2`), then:
 
    ```sh
    docker compose pull
