@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] – 2026-12-07
+
+### Added
+- Category filters in Email Security › Threats and Messages › Search are now multiple choice with checkboxes
+  (e.g. all except Clean), with an "only" shortcut per category.
+- Symantec Endpoint › Devices: filter by device group.
+- API: `category` on `/api/messages` and `/api/incidents` accepts a comma-separated list.
+
 ## [1.0.0] – 2026-12-07
 
 First public release of Watchpost (previously an internal tool).
