@@ -11,11 +11,17 @@ environment before you rely on it.
 - [Connect Symantec Endpoint Security](#connect-symantec-endpoint-security)
 - [Outgoing mail](#outgoing-mail)
 - [Backup and restore](#backup-and-restore)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
 - [Run without Docker](#run-without-docker)
 
 ## Requirements
 
 - Docker Engine 24+ with Compose v2 (Linux, Synology Container Manager, or Docker Desktop for a test), amd64 or arm64.
+  On Ubuntu or Debian install it from Docker's own repository ([Ubuntu](https://docs.docker.com/engine/install/ubuntu/),
+  [Debian](https://docs.docker.com/engine/install/debian/)); the distribution's `docker.io` package may lack Compose v2.
+  To run `docker` without `sudo`, add your user to the `docker` group (`sudo usermod -aG docker $USER`, then log in
+  again); note that this group is equivalent to root on that host.
 - About 1 GB RAM and a few GB of disk per client; size depends on mail volume and retention.
 - Outbound HTTPS (443), directly or through a proxy, to the services you use:
 
@@ -80,7 +86,13 @@ docker compose logs -f web     # Ctrl+C to leave the log
 Two containers run from the same image: `web` (console) and `worker` (collection, retention, scheduled reports).
 
 On first start the log shows that a master key was created in `./secrets/master_key`. It encrypts every stored
-password and API secret. **Copy it to a safe place now, apart from the data backup.**
+password and API secret. **Copy it to a safe place now, apart from the data backup**, for example into a password
+manager or to your workstation:
+
+```sh
+cat /opt/watchpost/secrets/master_key          # copy the single line into a password manager entry
+scp user@dockerhost:/opt/watchpost/secrets/master_key ./watchpost-master_key   # or copy the file (run on your PC)
+```
 
 To build the image yourself instead of pulling it: `docker compose -f compose.yaml -f compose.build.yaml up -d --build`
 from a clone of the repository (`deploy/` folder).
@@ -105,6 +117,16 @@ Everything can be changed later under Settings. The wizard can be opened again f
 This version has **no login**. Anyone who can reach the port can see all data and change all settings.
 
 - Expose the port only to an admin network (VLAN, firewall rule, VPN). Never publish it to the internet.
+  The simplest control is a network firewall or VLAN in front of the host.
+- On the host itself: **ports published by Docker bypass `ufw` and `firewalld` rules**, so `ufw allow/deny 8765` has no
+  effect. Either bind the console to one interface address in `.env` (`WATCHPOST_BIND=10.0.0.5`), or filter in the
+  `DOCKER-USER` chain, for example to allow only the admin subnet `10.0.0.0/24`:
+
+  ```sh
+  sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8765 ! -s 10.0.0.0/24 -j DROP
+  ```
+
+  This rule is lost on reboot unless you save it (e.g. `iptables-persistent` on Ubuntu/Debian).
 - Or put the optional login in front: set `WATCHPOST_BIND=127.0.0.1`, create `./secrets/auth_client_secret` and
   `./secrets/auth_cookie_secret` (`openssl rand -base64 32 | tr -- '+/' '-_'`), fill the `AUTH_*` values in `.env`
   (for Entra ID: an app registration with redirect URI `https://<WATCHPOST_PUBLIC_HOST>/oauth2/callback`) and run
@@ -187,6 +209,35 @@ Back up two things, separately:
 For a consistent copy stop the stack first (`docker compose stop`), or use a file-system snapshot (Btrfs, ZFS).
 Restore: put both back, check the owner (`PUID`/`PGID`), `docker compose up -d`. Without the master key the data is
 readable, but every stored password and API secret must be entered again.
+
+## Troubleshooting
+
+Logs first: `cd /opt/watchpost && docker compose logs --tail=100 web worker` (add `-f` to follow).
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Browser shows *Forbidden: the host name ... is not allowed* (older versions: a bare *Forbidden*) | The name or IP in the address bar is not in `WATCHPOST_PUBLIC_HOST`. Add it to `.env` (comma-separated), then `docker compose up -d`. A missing `.env` has the same effect: only `localhost` is allowed. |
+| Page does not load at all | Container not running (`docker compose ps`), wrong port, or a firewall between you and the host. On the host: `curl -I http://127.0.0.1:8765/` should return `200`. |
+| `port is already allocated` / installer says the port is in use | Another service uses 8765. Set `WATCHPOST_PORT=8080` (or another free port) in `.env`, then `docker compose up -d`. |
+| `unauthorized` or `denied` when pulling the image | Wrong image name or version in `.env`, or an old `docker login ghcr.io` with an expired token: run `docker logout ghcr.io` and pull again. The image is public and needs no login. |
+| Container status keeps restarting | See the log of that container. Most often the owner of `./data` cannot be changed (network share without chown): set `PUID`/`PGID` to the folder's owner. |
+| Report schedules run at the wrong hour | `TZ` in `.env` is `UTC` or missing. Set e.g. `TZ=Europe/Berlin`, then `docker compose up -d`. |
+| API sign-in fails although the credentials are right | Clock off by minutes (`timedatectl`), or outbound HTTPS blocked: set `WATCHPOST_PROXY` or open the hosts listed under [Requirements](#requirements). Setup wizard step 1 checks both. |
+| Docker warns *Found multiple config files* | Another compose file is in the same folder. Install Watchpost in its own folder (the installer uses `/opt/watchpost`). |
+
+## Uninstall
+
+This deletes all collected data, settings and the master key. Make a backup first if you may need it again.
+
+```sh
+cd /opt/watchpost && docker compose down --remove-orphans
+docker image rm $(docker images ghcr.io/kickit-hr/watchpost -q)
+cd / && sudo rm -rf /opt/watchpost
+```
+
+Then remove the Microsoft 365 app and Exchange scope if you set up Graph mail
+(`.\Setup-WatchpostMailer.ps1 -Mailbox reports@example.com -Remove`) and delete the Watchpost API users or client
+applications in Email Security.cloud and Endpoint Security.
 
 ## Run without Docker
 

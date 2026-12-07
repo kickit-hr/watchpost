@@ -38,7 +38,8 @@ created in `./secrets/master_key`: **back it up separately from `./data`**. Imag
 
 ## Documentation
 
-- [Installation](docs/INSTALL.md): Docker, setup wizard, Email Security.cloud and Endpoint access, mail, backup
+- [Installation](docs/INSTALL.md): Docker, setup wizard, Email Security.cloud and Endpoint access, mail, backup,
+  [troubleshooting](docs/INSTALL.md#troubleshooting), [uninstall](docs/INSTALL.md#uninstall)
 - [Upgrading](docs/UPGRADE.md), [Changelog](CHANGELOG.md)
 - [Privacy and GDPR](PRIVACY.md), [Security policy](SECURITY.md)
 
