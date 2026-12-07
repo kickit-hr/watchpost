@@ -327,7 +327,7 @@ function renderSide() {
   const side = $("#side");
   if (!side.dataset.built) {
     const B = window.BRAND, logoSrc = B && B.logo.custom ? `/branding/logo?v=${B.logo.version}` : "watchpost-logo.svg";
-    side.innerHTML = `<div class="logo"><img src="${esc(logoSrc)}" alt=""><span class="brand${B && B.logo.custom ? " hidden" : ""}">${esc((B && B.display_name) || "Watchpost")}</span></div>
+    side.innerHTML = `<div class="logo"><img src="${esc(logoSrc)}" alt=""><span class="brand" title="${esc((B && B.display_name) || "Watchpost")}">${esc((B && B.display_name) || "Watchpost")}</span></div>
       <div class="grp" data-l="Client"></div><div class="tsel" id="sideTen"><select id="clientSel"></select><div class="one hidden" id="sideTenOne"></div></div>
       <div class="grp" data-l="Overview"></div><div id="sideA"></div>
       <div class="grp" data-l="Platforms"></div><div id="sideB"></div>
