@@ -1592,7 +1592,7 @@ function applyBranding(b) {
   document.documentElement.style.setProperty("--accent", b.values.primary);
   const src = b.logo.custom ? `/branding/logo?v=${b.logo.version}` : "watchpost-logo.svg";
   document.querySelectorAll("#side .logo img").forEach(i => i.src = src);
-  document.querySelectorAll("#side .logo .brand").forEach(x => { x.textContent = b.display_name; x.classList.toggle("hidden", !!b.logo.custom); });
+  document.querySelectorAll("#side .logo .brand").forEach(x => { x.textContent = b.display_name; x.title = b.display_name; });
   if (window.updateTitle) updateTitle();
 }
 async function loadBranding() {
