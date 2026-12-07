@@ -28,6 +28,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 HOST, PORT = env("HOST", "127.0.0.1"), int(env("PORT", "8765"))
 ALLOWED_HOSTS = {h.strip().lower() for h in env("ALLOWED_HOSTS", "").split(",") if h.strip()}
+REFUSED_HOSTS = set()  # Host headers already reported in the log (one line per host)
 RUNNING = {}  # tenant_id -> True while a manually started collection is running
 
 
@@ -408,6 +409,22 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         return host in ("127.0.0.1", "localhost", "::1") or host in ALLOWED_HOSTS
 
+    def refuse_host(self):
+        """Explains a refused Host header instead of a bare 403, in the response and once per host in the log."""
+        raw = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        host = re.sub(r"[^a-z0-9.\-:]", "?", raw)[:100] or "(none)"
+        allowed = ", ".join(sorted(ALLOWED_HOSTS)) or "(empty)"
+        if host not in REFUSED_HOSTS and len(REFUSED_HOSTS) < 100:
+            REFUSED_HOSTS.add(host)
+            print(f"Watchpost: refused request for host '{host}'. Allowed: localhost, {allowed}. "
+                  f"Add it to WATCHPOST_PUBLIC_HOST in .env and run: docker compose up -d", flush=True)
+        body = (f"Forbidden: the host name '{host}' is not allowed.\n\n"
+                f"Watchpost only answers to the host names or IP addresses listed in WATCHPOST_PUBLIC_HOST\n"
+                f"(protection against DNS rebinding). Currently allowed: localhost, {allowed}.\n\n"
+                f"Fix: on the Docker host, add '{host}' to WATCHPOST_PUBLIC_HOST in .env\n"
+                f"(comma-separated if several), then run:  docker compose up -d\n")
+        self.send(403, body.encode("utf-8"), "text/plain; charset=utf-8")
+
     def actor(self):
         # Behind a reverse proxy with Entra ID login (oauth2-proxy) the signed-in user's name arrives here.
         return self.headers.get("X-Forwarded-Email") or self.headers.get("X-Auth-Request-Email") or "local"
@@ -422,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.host_ok():
-            self.send(403, b"Forbidden", "text/plain")
+            self.refuse_host()
             return
         url = urlparse(self.path)
         q = parse_qs(url.query)
@@ -673,7 +690,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         # Requests that change data must carry a custom header and JSON: a browser cannot send them from
         # another site without a CORS preflight, which is never approved here (CSRF protection).
-        if (not self.host_ok() or self.headers.get("X-ESC-Request") != "1"
+        if not self.host_ok():
+            self.refuse_host()
+            return
+        if (self.headers.get("X-ESC-Request") != "1"
                 or not (self.headers.get("Content-Type") or "").startswith("application/json")):
             self.send(403, b"Forbidden", "text/plain")
             return

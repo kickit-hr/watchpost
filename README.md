@@ -14,6 +14,15 @@ Self-hosted security reporting for **Symantec Email Security.cloud** and **Syman
 
 ## Run with Docker
 
+On a Linux host with Docker and Compose v2, one command installs and starts Watchpost in `/opt/watchpost`:
+
+```
+curl -fsSL https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/install.sh | sh
+```
+
+It detects the host address, file owner, time zone and latest release, writes `.env`, starts the stack and prints
+the console address. Read the script first if you prefer; options are listed at its top. Manual installation:
+
 ```
 mkdir watchpost && cd watchpost
 curl -fsSLO https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/compose.yaml

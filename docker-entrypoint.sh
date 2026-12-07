@@ -51,6 +51,11 @@ if [ "$(id -u)" = "0" ]; then
         echo "Watchpost: setting owner of $DATA_DIR to $PUID:$PGID"
         chown -R "$PUID:$PGID" "$DATA_DIR"
     fi
+    # Docker creates a missing bind-mount folder as root: hand the folder (not its other files) to PUID:PGID.
+    if [ -d /secrets ] && grep -q " /secrets " /proc/self/mountinfo \
+        && [ "$(stat -c %u:%g /secrets)" != "$PUID:$PGID" ]; then
+        chown "$PUID:$PGID" /secrets 2>/dev/null || true
+    fi
     case "$KEY_FILE" in /secrets/master_key|"$DATA_DIR"/master.key) OWN_KEY=1 ;; *) OWN_KEY=0 ;; esac
     if [ "$OWN_KEY" = 1 ] && [ ! -f "$KEY_FILE" ]; then
         make_key "$KEY_FILE"

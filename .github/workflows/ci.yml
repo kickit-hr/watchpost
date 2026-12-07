@@ -21,7 +21,7 @@ jobs:
       - name: Check JavaScript syntax
         run: for f in static/*.js; do node --check "$f"; done
       - name: Check shell scripts
-        run: sh -n docker-entrypoint.sh
+        run: sh -n docker-entrypoint.sh && sh -n deploy/install.sh
       - name: Validate compose file
         working-directory: deploy
         run: |

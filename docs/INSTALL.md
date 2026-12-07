@@ -30,6 +30,29 @@ environment before you rely on it.
 
 ## Install with Docker
 
+### Quick install (Linux)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/install.sh | sh
+```
+
+The script uses `sudo` only where needed and changes nothing outside the install folder. It:
+
+1. checks Docker, Compose v2, CPU architecture, the console port and the clock;
+2. creates `/opt/watchpost` with `compose.yaml`, `.env`, `data/` and `secrets/`, owned by the user who runs it;
+3. fills `.env`: latest release, host IP and host name as `WATCHPOST_PUBLIC_HOST`, the host's time zone, `PUID`/`PGID`;
+4. pulls the image, starts `web` and `worker` and prints the console address and the master key location.
+
+Change the defaults with environment variables in front of `sh`, for example
+`curl -fsSL .../install.sh | WATCHPOST_DIR=/srv/watchpost WATCHPOST_PORT=8080 WATCHPOST_PUBLIC_HOST=watchpost.example.com sh`.
+On an existing installation it stops without changes; upgrade as described in [UPGRADE.md](UPGRADE.md).
+On Synology, use the manual steps below (Container Manager project, `PUID`/`PGID` of the shared folder owner).
+
+If the browser shows *Forbidden: the host name ... is not allowed*, add that name or IP to
+`WATCHPOST_PUBLIC_HOST` in `.env` and run `docker compose up -d`.
+
+### Manual install
+
 ```sh
 mkdir watchpost && cd watchpost
 curl -fsSLO https://raw.githubusercontent.com/kickit-hr/watchpost/main/deploy/compose.yaml
