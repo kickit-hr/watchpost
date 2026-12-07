@@ -49,6 +49,8 @@ SECURITY = ("starttls", "ssl", "none")
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
+# Entra tenant: GUID or the tenant's domain (contoso.onmicrosoft.com / contoso.com); the token endpoint accepts both.
+TENANT_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}$")
 AAD_SMTP, AAD_CERT = "mail:smtp", "mail:cert"
 SCHEMA = """CREATE TABLE IF NOT EXISTS app_setting (
     key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER, updated_by TEXT)"""
@@ -235,8 +237,10 @@ def save(con, data, actor="local"):
     m365 = {"tenant_id": (d_m.get("tenant_id") or "").strip(), "client_id": (d_m.get("client_id") or "").strip()}
     if provider == "smtp" and not smtp["host"]:
         return None, "Enter the SMTP server."
-    if provider == "m365" and not (GUID_RE.match(m365["tenant_id"]) and GUID_RE.match(m365["client_id"])):
-        return None, "Tenant ID and Client ID must be GUIDs (from the Entra app registration)."
+    if provider == "m365" and not (GUID_RE.match(m365["tenant_id"]) or TENANT_DOMAIN_RE.match(m365["tenant_id"])):
+        return None, "Tenant ID must be a GUID or the tenant's domain (e.g. contoso.onmicrosoft.com)."
+    if provider == "m365" and not GUID_RE.match(m365["client_id"]):
+        return None, "Client ID must be a GUID (from the Entra app registration)."
     enabled = bool(data.get("enabled")) and provider != "none"
     _put(con, "mail", {"provider": provider, "enabled": enabled, "sender": sender, "sender_name": sender_name,
                        "smtp": smtp, "m365": m365}, actor)

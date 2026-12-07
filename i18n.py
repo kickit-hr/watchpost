@@ -170,6 +170,8 @@ HR_EXACT = {
     'Enter the SMTP server.': 'Upišite SMTP poslužitelj.',
     'The SMTP server is not set.': 'SMTP poslužitelj nije upisan.',
     'Tenant ID and Client ID must be GUIDs (from the Entra app registration).': 'Tenant ID i Client ID moraju biti GUID (iz Entra app registracije).',
+    "Tenant ID must be a GUID or the tenant's domain (e.g. contoso.onmicrosoft.com).": 'Tenant ID mora biti GUID ili domena tenanta (npr. contoso.onmicrosoft.com).',
+    'Client ID must be a GUID (from the Entra app registration).': 'Client ID mora biti GUID (iz Entra app registracije).',
     'A username is set but no password is stored.': 'Upisano je korisničko ime, ali nema spremljene lozinke.',
     'Choose a sending method and save the settings.': 'Odaberite način slanja i spremite postavke.',
     'Enter a valid address for the test message.': 'Upišite ispravnu adresu za probnu poruku.',
