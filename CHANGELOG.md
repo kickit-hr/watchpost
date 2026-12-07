@@ -14,6 +14,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Settings › Outgoing mail: the Microsoft 365 Tenant ID now accepts the tenant's domain (e.g. `contoso.onmicrosoft.com`)
   as well as a GUID, so settings migrated from `GRAPH_TENANT_ID=<domain>` can be saved in the console.
+- Symantec Endpoint: after new API credentials are saved, the web and worker processes no longer keep using the old
+  token for up to an hour (the token cache key now includes the credentials).
+
+### Changed
+- Symantec Endpoint collection status shows new events against events received (e.g. `0 new of 5234 received`),
+  so a tenant whose events are all filtered low-level telemetry no longer looks like a broken connection.
 
 ## [1.0.0] – 2026-12-07
 
