@@ -16,6 +16,7 @@ import mailer
 import report
 import retention
 import ses_collector
+import ztna_collector
 import ses_report
 import tenants
 from wpenv import env
@@ -118,6 +119,7 @@ def loop(stop=None, collect_every=0):
             if collect_every:
                 collect_all(ctl)
                 ses_collector.collect_all(ctl)  # Symantec Endpoint: frequency per tenant (SES settings)
+                ztna_collector.collect_all(ctl)  # Symantec ZTNA: frequency per tenant (ZTNA settings)
             run_due(ctl)
             retention.apply_all(ctl)   # at most hourly
             ctl.close()

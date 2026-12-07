@@ -168,6 +168,11 @@ def delete_client(con, cid, actor="local"):
             return "The client has Symantec Endpoint tenants. Delete them or move them to another client first."
     except sqlite3.OperationalError:
         pass
+    try:
+        if con.execute("SELECT COUNT(*) FROM ztna_tenant WHERE client_id=?", (cid,)).fetchone()[0]:
+            return "The client has Symantec ZTNA tenants. Delete them or move them to another client first."
+    except sqlite3.OperationalError:
+        pass
     con.execute("DELETE FROM report_job WHERE kind='ses' AND client_id=?", (cid,))
     con.execute("DELETE FROM client WHERE id=?", (cid,))
     audit(con, cid, "client deleted", "", actor)

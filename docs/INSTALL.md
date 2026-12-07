@@ -29,6 +29,7 @@ environment before you rely on it.
 | --- | --- |
 | Email Security.cloud Data Feeds | `datafeeds.emailsecurity.symantec.com` |
 | Symantec Endpoint Security (ICDm) | `api.sep.securitycloud.symantec.com` (US), `api.sep.eu.securitycloud.symantec.com` (EU) |
+| Symantec ZTNA | `api.<tenant>.luminatesec.com` |
 | Microsoft 365 mail (optional) | `login.microsoftonline.com`, `graph.microsoft.com` |
 | SMTP mail (optional) | your SMTP server |
 
@@ -171,6 +172,24 @@ Watchpost uses the ICDm REST API with read-only rights.
 
 The API allows 500 event searches per hour per tenant, shared with other integrations of that tenant; Watchpost
 stays below a configurable budget (default 200 per hour). To revoke access, delete the client application.
+
+## Connect Symantec ZTNA
+
+Watchpost reads the Forensics (access) and Audit logs and the list of sites, connectors and applications through the
+ZTNA management API ([reference](https://api.luminate.io/), also under Help › API Doc in the admin portal).
+
+1. Sign in to the admin portal (`admin.<tenant>.luminatesec.com`) as a tenant admin.
+2. **Settings › Local Directory › API Clients › New**, a name such as `watchpost`, type **Token** (or OAuth 2.0).
+   Copy the token (or Client ID and Client Secret): it is shown only once. Store it in a password manager.
+3. **Settings › Tenant Roles**: give the API client the **Tenant viewer** role. For a Token client, click
+   **Enforce Roles** on the client's page. Do not add the client to any access policy.
+4. In Watchpost: Settings › Symantec ZTNA tenants: the tenant name (the part before `.luminatesec.com`), the token
+   (or `ClientID:ClientSecret`), *Test connection*, *Collect now*.
+
+*Test connection* also runs one log search. Log search is a POST request: if the test reports HTTP 403 for
+`/v2/logs/forensics`, the role does not allow it. The first collection fetches the last 30 days. The API allows
+5 requests per second per tenant for all API clients together; Watchpost uses at most 4. To revoke access, delete
+the API client.
 
 ## Outgoing mail
 
