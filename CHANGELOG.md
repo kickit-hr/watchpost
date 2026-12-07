@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] – unreleased
+
+### Fixed
+- Sidebar: the organisation name (or "Watchpost" when none is set) now stays next to an uploaded logo
+  instead of disappearing; long names are shortened with an ellipsis and shown in full on hover.
+
 ## [1.0.1] – 2026-12-07
 
 ### Added
