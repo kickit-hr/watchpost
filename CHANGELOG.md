@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `deploy/install.sh`: one-command installation on a Linux Docker host (checks requirements, writes `.env` with the
+  host address, owner, time zone and latest release, starts the stack, prints the console address and master key).
+
+### Changed
+- A request with a host name that is not in `WATCHPOST_PUBLIC_HOST` now gets an explanation (which host was refused,
+  what is allowed, how to fix it) instead of a bare `Forbidden`, and the log names the refused host once.
+- The container hands a root-owned `./secrets` folder (created by Docker on first start) to `PUID:PGID`.
+
 ## [1.0.1] – 2026-12-07
 
 ### Added
