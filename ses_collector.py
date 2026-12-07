@@ -487,7 +487,15 @@ def collect_tenant(t, cfg, reset_hours=None, force_devices=False):
         try:
             n = collect_events(cl, con, cfg["query"] or "", reset_hours)
             recs += n
-            parts.append(f"events: {n} new")
+            seen = cl.prog.get("events_seen", 0)
+            note = f"events: {n} new"
+            if seen:
+                note += f" of {seen} received"
+                if ses_db.FILTER_ON and seen > n:
+                    note += " (rest: duplicates or filtered low-level events)"
+            elif not cl.prog.get("window_total"):
+                note += " (the API returned no events for this period)"
+            parts.append(note)
         except SesError as e:
             ok = False
             parts.append(f"events: {e}")
