@@ -138,14 +138,23 @@ This version has **no login**. Anyone who can reach the port can see all data an
 Watchpost reads the **Email Data Feeds** (ETDR). You need:
 
 1. An Email Threat Detection and Response (ETDR) subscription for the domain.
-2. In the Email Security.cloud portal: **Platform › Email Data Feed Settings** turned on. The feed only contains data
-   from that moment on and keeps about 7 days, so collect regularly.
+2. In the Email Security.cloud portal, for **each** client: **Platform › Email Data Feed Settings** turned on. This is a
+   separate switch from the user rights below; the right alone does not enable it. Without it the `all` feed carries
+   only isolation records (`fireglass_log`) and no messages (`emailInfo`). The feed only contains data from the moment
+   the setting is turned on (nothing older) and keeps about 7 days, so collect regularly.
 3. A dedicated portal user for Watchpost with the **View Statistics** right for ETDR (add Click-time and Isolation if
    you use them) and nothing else. Do not reuse a personal admin account.
 
 In Watchpost: Settings › Clients (add the client), then Settings › Email Security tenants: user name, password,
 collection interval, *Test connection*, *Collect now*. If the feed returns only isolation records and no messages,
-the Data Feed setting or the View Statistics right is missing.
+the Data Feed setting or the View Statistics right is missing (see [Troubleshooting](#troubleshooting)).
+
+After turning the Data Feed setting on, wait 10–15 minutes and move the collector's cursor so it picks up the new data
+right away (replace `acme` with the tenant ID):
+
+```
+docker compose exec worker python esc_collector.py --tenant acme --reset 2
+```
 
 ## Connect Symantec Endpoint Security
 
@@ -223,6 +232,7 @@ Logs first: `cd /opt/watchpost && docker compose logs --tail=100 web worker` (ad
 | Container status keeps restarting | See the log of that container. Most often the owner of `./data` cannot be changed (network share without chown): set `PUID`/`PGID` to the folder's owner. |
 | Report schedules run at the wrong hour | `TZ` in `.env` is `UTC` or missing. Set e.g. `TZ=Europe/Berlin`, then `docker compose up -d`. |
 | API sign-in fails although the credentials are right | Clock off by minutes (`timedatectl`), or outbound HTTPS blocked: set `WATCHPOST_PROXY` or open the hosts listed under [Requirements](#requirements). Setup wizard step 1 checks both. |
+| Email Security tenant shows `all: HTTP 204, 0 records` or only isolation events, although the portal shows thousands of scanned emails | **Platform › Email Data Feed Settings** is off for that client in the Email Security.cloud portal (it is per client, and the View Statistics right does not turn it on). Turn it on, wait 10–15 minutes, then reset the cursor: `docker compose exec worker python esc_collector.py --tenant <id> --reset 2`. Messages from before the switch was turned on are never delivered. If it is on, check that the service user has View Statistics for ETDR, then run a `--reset 24` to rule out a stale cursor. |
 | Docker warns *Found multiple config files* | Another compose file is in the same folder. Install Watchpost in its own folder (the installer uses `/opt/watchpost`). |
 
 ## Uninstall
