@@ -11,6 +11,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Symantec Endpoint › Devices: filter by device group.
 - API: `category` on `/api/messages` and `/api/incidents` accepts a comma-separated list.
 
+### Fixed
+- Settings › Outgoing mail: the Microsoft 365 Tenant ID now accepts the tenant's domain (e.g. `contoso.onmicrosoft.com`)
+  as well as a GUID, so settings migrated from `GRAPH_TENANT_ID=<domain>` can be saved in the console.
+
 ## [1.0.0] – 2026-12-07
 
 First public release of Watchpost (previously an internal tool).
