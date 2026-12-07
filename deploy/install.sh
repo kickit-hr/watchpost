@@ -21,6 +21,8 @@ REPO_API="https://api.github.com/repos/kickit-hr/watchpost/releases/latest"
 DIR="${WATCHPOST_DIR:-/opt/watchpost}"
 PORT="${WATCHPOST_PORT:-8765}"
 
+cd / 2>/dev/null || true   # the caller's folder may be gone (e.g. a removed old install folder)
+
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -55,7 +57,7 @@ case "$(uname -m)" in
     x86_64|amd64|aarch64|arm64) ;;
     *) die "Unsupported CPU architecture $(uname -m); images exist for amd64 and arm64." ;;
 esac
-say "Docker $($DOCKER version --format '{{.Server.Version}}' 2>/dev/null || echo '?'), $($DOCKER compose version --short 2>/dev/null || echo 'Compose v2')"
+say "Docker $($DOCKER version --format '{{.Server.Version}}' 2>/dev/null || echo '?'), Compose $($DOCKER compose version --short 2>/dev/null || echo 'v2')"
 
 if [ -f "$DIR/compose.yaml" ] || [ -f "$DIR/.env" ]; then
     die "$DIR already contains a Watchpost installation. To upgrade, see docs/UPGRADE.md; to reinstall, remove the folder first."
@@ -92,12 +94,14 @@ ZONE="${TZ:-}"
 [ -n "$ZONE" ] || ZONE="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
 [ -n "$ZONE" ] || ZONE="$(cat /etc/timezone 2>/dev/null || true)"
 [ -n "$ZONE" ] || ZONE="UTC"
+case "$ZONE" in UTC|Etc/UTC) TZ_HINT=1 ;; *) TZ_HINT=0 ;; esac
 
 say "Folder:      $DIR"
 say "Version:     $VERSION"
 say "Host names:  $PUBLIC_HOST"
 say "Port:        $PORT"
 say "Time zone:   $ZONE"
+[ "$TZ_HINT" = 0 ] || say "             (report schedules run in UTC; for local time: ... | TZ=Europe/Berlin sh, or set TZ in .env)"
 say "File owner:  $OWNER_UID:$OWNER_GID"
 
 # --- 3. Files --------------------------------------------------------------------------------------
