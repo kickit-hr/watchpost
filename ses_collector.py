@@ -15,6 +15,7 @@ The credentials (OAuth Credentials) are stored encrypted per tenant (AES-GCM, AA
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -246,13 +247,15 @@ def connect_tenant(t):
 
 # ---------------- HTTP client ----------------
 
-_TOKENS = {}  # (tenant, region) -> (token, expires_at); process memory only
+_TOKENS = {}  # (tenant, region, credential hash) -> (token, expires_at); process memory only
 
 
 class Client:
     def __init__(self, tid, region, credentials, con=None):
         self.tid, self.base = tid, os.environ.get("SES_BASE_URL") or REGIONS[region]  # SES_BASE_URL for testing only
-        self.key = (tid, region)
+        # The credential hash is part of the key: after new credentials are saved, a token issued for the old
+        # API client (possibly another SES domain) must not be reused by the long-running web/worker process.
+        self.key = (tid, region, hashlib.sha256(credentials.encode()).hexdigest()[:16])
         self.auth = "Basic " + credentials
         self.con = con
         self.requests = 0
@@ -487,7 +490,15 @@ def collect_tenant(t, cfg, reset_hours=None, force_devices=False):
         try:
             n = collect_events(cl, con, cfg["query"] or "", reset_hours)
             recs += n
-            parts.append(f"events: {n} new")
+            seen = cl.prog.get("events_seen", 0)
+            note = f"events: {n} new"
+            if seen:
+                note += f" of {seen} received"
+                if ses_db.FILTER_ON and seen > n:
+                    note += " (rest: duplicates or filtered low-level events)"
+            elif not cl.prog.get("window_total"):
+                note += " (the API returned no events for this period)"
+            parts.append(note)
         except SesError as e:
             ok = False
             parts.append(f"events: {e}")
