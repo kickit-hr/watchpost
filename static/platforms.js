@@ -43,6 +43,37 @@ Object.assign(HR, {
   "Source": "Izvor"
 });
 Object.assign(HR, {
+  "Symantec ZTNA tenants": "Symantec ZTNA tenanti",
+  "New ZTNA tenant": "Novi ZTNA tenant",
+  "No ZTNA tenants.": "Nema ZTNA tenanata.",
+  "ZTNA tenant": "ZTNA tenant",
+  "ZTNA: not configured": "ZTNA: nije podešeno",
+  "ZTNA tenant name": "Naziv ZTNA tenanta",
+  "the part before .luminatesec.com, e.g. acme": "dio ispred .luminatesec.com, npr. acme",
+  "API token": "API token",
+  "Admin portal › Settings › API Clients: type Token (or OAuth 2.0 as Client ID:Client Secret). Give it the Tenant viewer role and click Enforce Roles. Stored encrypted.":
+    "Admin portal › Settings › API Clients: tip Token (ili OAuth 2.0 kao Client ID:Client Secret). Dodijelite ulogu Tenant viewer i kliknite Enforce Roles. Sprema se šifrirano.",
+  "Allowed countries": "Dopuštene države",
+  "ISO codes, e.g. HR, SI; access from other countries is flagged": "ISO oznake, npr. HR, SI; pristup iz drugih država se ističe",
+  "Collect ZTNA data": "Prikupljaj ZTNA podatke",
+  "days of ZTNA access and audit logs; empty = {n} days": "dana ZTNA logova pristupa i audita; prazno = {n} dana",
+  "access logs": "logova pristupa",
+  "audit logs": "audit logova",
+  "denied in the last 24 h": "odbijenih u zadnja 24 h",
+  "sites": "siteova",
+  "connectors": "konektora",
+  "applications": "aplikacija",
+  "acc.": "prist.",
+  "Logs up to: {d}": "Logovi do: {d}",
+  "Fields seen in the logs (names only, for checking the mapping)": "Polja viđena u logovima (samo nazivi, za provjeru mapiranja)",
+  "Rate limit: the ZTNA API allows 5 requests/s per tenant for all API clients together; Watchpost uses at most 4/s.":
+    "Ograničenje: ZTNA API dopušta 5 zahtjeva/s po tenantu za sve API klijente zajedno; Watchpost koristi najviše 4/s.",
+  "Deleting ZTNA tenant “{id}” removes its encrypted credentials and its collected ZTNA data. This cannot be undone.":
+    "Brisanje ZTNA tenanta “{id}” uklanja šifriranu vjerodajnicu i prikupljene ZTNA podatke. To se ne može poništiti.",
+  "logs fetched": "logova dohvaćeno",
+  "forensics": "pristupi",
+  "audit": "audit",
+  "inventory": "inventar",
   "Client": "Klijent",
   "Overview": "Pregled",
   "Platforms": "Platforme",
@@ -280,14 +311,15 @@ const PF_OF = v => ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !==
 const TITLE = {all: "All platforms", esc: "Email Security.cloud", ses: "Symantec Endpoint", reports: "Reports", settings: "Settings"};
 const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["ses-events", "Events"], ["ses-incidents", "Incidents"], ["ses-devices", "Devices"], ["ses-settings", "Settings"]],
   reports: [["report", "Reports"]],
-  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
+  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ["zt-settings", "Symantec ZTNA tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
     ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["status", "Status"]]};
-let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
+let PF = "all", SESTEN = [], ZTTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "status"];
+const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "zt-settings", "organization", "mail", "retention", "privacy", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
+const ztOfClient = () => ZTTEN.filter(x => x.client_id === CUR);
 const SES_T = () => ($("#sesTen") && $("#sesTen").value) || "";
 const hasEsc = () => !!TEN() && escOfClient().some(x => x.id === TEN());
 window.fillClientSelect = (sel, val) => { sel.innerHTML = CLIENTS.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`).join("");
@@ -324,6 +356,8 @@ function renderSide() {
   const escDot = worstDot(e.filter(x => x.esc_user).map(x => ({bad: escBad(x), ok: x.last_collect_at && now - x.last_collect_at < 3 * 3600})));
   const sesDot = worstDot(ss.map(x => ({bad: x.config.last_collect_status && !x.config.last_ok_at, ok: x.config.last_ok_at && now - x.config.last_ok_at < 3 * 3600})));
   const lastE = Math.max(0, ...e.map(x => x.last_collect_at || 0)), lastS = Math.max(0, ...ss.map(x => x.config.last_collect_at || 0));
+  const zs = ztOfClient().filter(x => x.config && x.config.configured), lastZ = Math.max(0, ...zs.map(x => x.config.last_collect_at || 0));
+  const ztDot = worstDot(zs.map(x => ({bad: x.config.last_collect_status && !x.config.last_ok_at, ok: x.config.last_ok_at && now - x.config.last_ok_at < 3 * 3600})));
   const side = $("#side");
   if (!side.dataset.built) {
     const B = window.BRAND, logoSrc = B && B.logo.custom ? `/branding/logo?v=${B.logo.version}` : "watchpost-logo.svg";
@@ -348,6 +382,7 @@ function renderSide() {
   $("#sideB").innerHTML =
     sideItem("overview", "ES", "esc", "Email Security.cloud", sub(e.length, lastE, e.some(x => x.esc_user)), escDot) +
     sideItem("ses-overview", "EP", "ses", "Symantec Endpoint", sub(ss.length, lastS, ss.length > 0), sesDot) +
+    sideItem("zt-settings", "ZT", "ztna", "Symantec ZTNA", sub(zs.length, lastZ, zs.length > 0), ztDot) +
     sideItem("", "CB", "cbx", "Symantec CBX", "Carbon Black", `<span class="soon">${esc(t("soon"))}</span>`, true);
   $("#sideC").innerHTML = sideItem("report", "▤", "", "Reports", "");
   $("#sideD").innerHTML = sideItem("clients", "⚙", "", "Settings", t("clients, API, sending"));
@@ -362,6 +397,7 @@ async function loadClients() {
 }
 async function refreshSes() {
   try { const d = await (await fetch("/api/ses/tenants", { headers: { "X-ESC-Lang": LANG } })).json(); SESTEN = d.tenants || []; SES_BUDGET = d.budget_es || 200; } catch {}
+  try { const d = await (await fetch("/api/ztna/tenants", { headers: { "X-ESC-Lang": LANG } })).json(); ZTTEN = d.tenants || []; ZT_RET = d.default_retention || 90; } catch {}
   fillSesTen(); renderSide();
 }
 // ESC tenant in the header: only tenants of the selected client
@@ -424,6 +460,7 @@ const SECTIONS = {
       <option value="outdated">${t("Outdated agent")}</option><option value="risk">${t("At risk")}</option></select><div class="catpick" id="dGrp"></div><span class="muted" id="dNewest"></span><span class="count" id="dCount"></span></div>
     <div class="card"><div class="scroll"><table id="dTable"></table></div></div>`,
   "ses-settings": () => sesSettingsHtml(),
+  "zt-settings": () => ztSettingsHtml(),
   clients: () => clientsHtml(),
   noesc: () => `<div class="card"><h2>${esc(t("The client has no Email Security tenant."))}</h2><p class="muted">${esc(t("Add one in Settings › Email Security tenants."))}</p>
     <button class="btn" id="noescAdd">${esc(t("Add Email Security tenant"))}</button></div>`,
@@ -436,7 +473,7 @@ function buildSections() {
   }
   document.querySelectorAll("[data-go2]").forEach(b => b.onclick = () => goto(b.dataset.go2));
   $("#eGo").onclick = loadSesEvents; $("#eQ").onkeydown = e => { if (e.key === "Enter") loadSesEvents(); };
-  bindSesForm(); bindClientForm();
+  bindSesForm(); bindZtForm(); bindClientForm();
   $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
   { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
@@ -657,20 +694,21 @@ function renderSesDevices() {
       <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
       <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
 }
-Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
+Object.assign(loaders, {"ses-settings": () => loadSesSettings(), "zt-settings": () => loadZtSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
                         "ses-devices": loadSesDevices});
 
 // ---------------- Settings › Symantec Endpoint tenants: list, edit, progress ----------------
 const EVERY = [5, 15, 30, 60, 180, 360, 1440, 0];
 const everyLbl = m => m === 0 ? t("manual") : m < 60 ? t("every {n} min", {n: m}) : m === 60 ? t("every hour") : m === 180 ? t("every 3 hours") : m === 360 ? t("every 6 hours") : t("every 24 hours");
-const PHASE = {token: "token", events: "events", incidents: "incidents", devices: "devices", done: "done"};
+const PHASE = {token: "token", events: "events", incidents: "incidents", devices: "devices", done: "done", forensics: "forensics", audit: "audit", inventory: "inventory"};
 let SES_EDIT = null, SES_NEW = false, sesTick = 0;
 const isRun = c => !!(c && (c.running || (c.progress && c.progress.running)));
 function progHtml(c, full) {
   const p = c.progress;
   if (isRun(c) && p) {
     const parts = [`<b>${esc(t("Running"))}</b> · ${esc(t(PHASE[p.phase] || p.phase || ""))}`,
-      `<b>${nf(p.events_seen || 0)}</b> ${esc(t("events fetched"))} (${nf(p.events_new || 0)} ${esc(t("new"))})`,
+      p.forensics_seen !== undefined ? `<b>${nf((p.forensics_seen || 0) + (p.audit_seen || 0))}</b> ${esc(t("logs fetched"))} (${nf((p.forensics_new || 0) + (p.audit_new || 0))} ${esc(t("new"))})`
+        : `<b>${nf(p.events_seen || 0)}</b> ${esc(t("events fetched"))} (${nf(p.events_new || 0)} ${esc(t("new"))})`,
       `${esc(t("requests"))}: ${nf(p.requests || 0)}`];
     if (full && p.window_from) parts.push(`${esc(t("window"))}: ${dt(p.window_from)} – ${dt(p.window_to)}`);
     if (full && p.range_from && p.cursor) parts.push(`${esc(t("completed up to"))}: ${dt(p.cursor)} / ${dt(p.range_to)}`);
@@ -785,6 +823,7 @@ setInterval(async () => {
   sesTick++;
   if (document.hidden) return;
   if (view === "ses-settings" && (SESTEN.some(isRun) || sesTick % 10 === 0)) loadSesSettings(true).catch(() => {});
+  if (view === "zt-settings" && (ZTTEN.some(isRun) || sesTick % 10 === 0)) loadZtSettings(true).catch(() => {});
   if (view === "ses-overview" && $("#sProg") && ($("#sProg").dataset.run === "1" || sesTick % 10 === 0)) loadSesProgress().catch(() => {});
 }, 3000);
 async function loadSesProgress() {
@@ -795,6 +834,105 @@ async function loadSesProgress() {
   el.dataset.run = isRun(c) ? "1" : "";
   el.innerHTML = progHtml(c, true) + ` · ${nf(c.events)} ${esc(t("events in database"))}`;
   if (was && !isRun(c)) loadSesOverview();   // run finished: refresh numbers and charts
+}
+
+
+// ---------------- Settings › Symantec ZTNA tenants ----------------
+let ZT_EDIT = null, ZT_NEW = false, ZT_RET = 90;
+function ztSettingsHtml() {
+  return `<div class="grid two"><div class="card"><h2>${t("Symantec ZTNA tenants")}</h2>
+      <p><button class="btn" id="ztNew">${t("New ZTNA tenant")}</button></p><div class="scroll"><table id="ztTable"></table></div>
+      <p class="muted" style="font-size:12px">${esc(t("Rate limit: the ZTNA API allows 5 requests/s per tenant for all API clients together; Watchpost uses at most 4/s."))}</p></div>
+    <div class="card"><h2 id="ztTitle"></h2>
+    <form id="ztForm" class="form" onsubmit="return false" autocomplete="off">
+      <label>${t("ID")}</label><div><input name="id" placeholder="acme-ztna" style="width:100%"><div class="muted" style="font-size:12px">${t("lowercase letters, digits, hyphen; cannot be changed")}</div></div>
+      <label>${t("Name")}</label><input name="name">
+      <label>${t("Client")}</label><select name="client_id" style="justify-self:start"></select>
+      <label>${t("ZTNA tenant name")}</label><div><input name="tenant_name" placeholder="acme" style="width:100%"><div class="muted" style="font-size:12px">${t("the part before .luminatesec.com, e.g. acme")}</div></div>
+      <label>${t("API token")}</label><div><input name="credentials" type="password" autocomplete="new-password" style="width:100%">
+        <div class="muted" style="font-size:12px">${t("Admin portal › Settings › API Clients: type Token (or OAuth 2.0 as Client ID:Client Secret). Give it the Tenant viewer role and click Enforce Roles. Stored encrypted.")}</div></div>
+      <label>${t("Collection")}</label><select name="collect_every" style="justify-self:start">${EVERY.map(m => `<option value="${m}">${esc(everyLbl(m))}</option>`).join("")}</select>
+      <label>${t("Allowed countries")}</label><div><input name="allowed_countries" placeholder="HR" style="width:160px"><div class="muted" style="font-size:12px">${t("ISO codes, e.g. HR, SI; access from other countries is flagged")}</div></div>
+      <label>${t("Active")}</label><label style="color:inherit;padding-top:0"><input type="checkbox" name="enabled" checked> ${t("Collect ZTNA data")}</label>
+      <label>${t("Data retention")}</label><div><input name="retention_days" type="number" min="7" max="365" style="width:160px">
+        <div class="muted" style="font-size:12px" id="ztRetHint"></div></div>
+      <label></label><div class="row">
+        <button type="button" class="btn sec" id="ztTest">${t("Test connection")}</button><button type="button" class="btn" id="ztSave">${t("Save")}</button>
+        <button type="button" class="btn sec" id="ztCollect">${t("Collect now")}</button>
+        <select id="ztReset"><option value="">${t("no reset")}</option><option value="24">${t("reset 24 h")}</option><option value="72">${t("reset 3 days")}</option><option value="168">${t("reset 7 days")}</option><option value="720">${t("reset 30 days")}</option></select>
+        <button type="button" class="btn danger hidden" id="ztDel">${t("Delete tenant")}</button></div>
+    </form>
+    <div class="prog" id="ztProg"></div><div id="ztMsg"></div></div></div>`;
+}
+const ztForm = () => { const f = $("#ztForm").elements; return { id: f.id.value.trim().toLowerCase(), name: f.name.value, client_id: f.client_id.value, is_new: ZT_NEW,
+  tenant_name: f.tenant_name.value, credentials: f.credentials.value, collect_every: +f.collect_every.value, allowed_countries: f.allowed_countries.value,
+  enabled: f.enabled.checked, retention_days: f.retention_days.value }; };
+function newZtTenant(clientId) {
+  ZT_NEW = true; ZT_EDIT = null; const f = $("#ztForm"); f.reset();
+  [...f.elements].forEach(el => el.disabled = false); f.elements.id.readOnly = false;
+  fillClientSelect(f.elements.client_id, clientId || CUR); f.elements.collect_every.value = "15"; f.elements.allowed_countries.value = "HR";
+  f.elements.credentials.placeholder = t("paste the value"); $("#ztRetHint").textContent = t("days of ZTNA access and audit logs; empty = {n} days", {n: ZT_RET});
+  $("#ztTitle").textContent = t("New ZTNA tenant"); $("#ztDel").classList.add("hidden"); $("#ztCollect").disabled = true;
+  $("#ztProg").innerHTML = ""; note("#ztMsg", ""); renderZtTable();
+}
+function bindZtForm() {
+  $("#ztNew").onclick = () => newZtTenant();
+  $("#ztTest").onclick = async () => { note("#ztMsg", t("Checking connection…"), true); const r = await post("/api/ztna/test", ztForm()); note("#ztMsg", `HTTP ${r.status}: ${r.message}`, r.ok); };
+  $("#ztSave").onclick = async () => { const d = ztForm(); const r = await post("/api/ztna/save", d); if (r.error) return note("#ztMsg", r.error, false);
+    $("#ztForm").elements.credentials.value = ""; ZT_NEW = false; ZT_EDIT = d.id; await loadClients(); await loadZtSettings(); note("#ztMsg", t("Saved."), true); };
+  $("#ztCollect").onclick = async () => { const r = await post("/api/ztna/collect", { id: ZT_EDIT, reset_hours: $("#ztReset").value || null });
+    note("#ztMsg", r.error || r.message, !r.error); setTimeout(() => loadZtSettings(true), 1500); };
+  $("#ztDel").onclick = async () => { const id = ZT_EDIT;
+    const typed = prompt(t("Deleting ZTNA tenant “{id}” removes its encrypted credentials and its collected ZTNA data. This cannot be undone.", {id}) + "\n\n" + t("To confirm, type the tenant ID:"));
+    if (typed === null) return;
+    const r = await post("/api/ztna/delete", { id, confirm: typed.trim() }); if (r.error) return note("#ztMsg", r.error, false);
+    ZT_EDIT = null; await loadClients(); await loadZtSettings(); note("#ztMsg", t("Tenant “{id}” has been deleted.", {id}), true); };
+}
+function renderZtTable() {
+  $("#ztTable").innerHTML = th(["Tenant", "Credentials", "Last collection", "In database"]) +
+    (ZTTEN.map(c => { const k = c.config || {};
+      return `<tr class="click" data-k="${esc(c.id)}"${c.id === ZT_EDIT ? ' style="background:#f1f5fb"' : ""}><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.id)} · ${esc(c.client_name || c.client_id)}${!k.enabled ? " · " + esc(t("inactive")) : ""}</span><br><button class="linkbtn" style="padding:0">${esc(t("Edit"))}</button></td>
+      <td class="nw">${k.has_credentials ? `<span class="ok">${esc(t("saved"))}</span>` : `<span class="warn">${esc(t("none"))}</span>`}<br><span class="muted">${esc(k.tenant_name || "")} · ${esc(everyLbl(k.collect_every ?? 15))}</span></td>
+      <td style="min-width:200px">${progHtml(c, false)}</td>
+      <td class="nw">${nf(c.access)} ${esc(t("acc."))} · ${nf(c.audit)} audit<br><span class="muted">${nf(c.sites)} ${esc(t("sites"))} · ${nf(c.connectors)} ${esc(t("connectors"))} · ${nf(c.apps)} ${esc(t("applications"))}</span></td></tr>`; }).join("")
+    || `<tr><td colspan="4" class="muted">${esc(t("No ZTNA tenants."))}</td></tr>`);
+  $("#ztTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { ZT_EDIT = b.dataset.k; ZT_NEW = false; fillZtForm(); renderZtTable(); note("#ztMsg", ""); });
+}
+function renderZtProg() {
+  const c = ZTTEN.find(x => x.id === ZT_EDIT); if (!c || !$("#ztProg")) return;
+  const k = c.config || {};
+  if (!k.configured) { $("#ztProg").innerHTML = `<span class="muted">${esc(t("ZTNA: not configured"))}</span>`; $("#ztCollect").disabled = true; return; }
+  const fl = Object.entries(c.fields || {}).filter(([, v]) => v.length);
+  $("#ztProg").innerHTML = `<div class="ctr">
+      <div><div class="v">${nf(c.access)}</div><div class="l">${esc(t("access logs"))}</div></div>
+      <div><div class="v">${nf(c.denied_24h || 0)}</div><div class="l">${esc(t("denied in the last 24 h"))}</div></div>
+      <div><div class="v">${nf(c.audit)}</div><div class="l">${esc(t("audit logs"))}</div></div>
+      <div><div class="v">${nf(c.sites)} / ${nf(c.connectors)}</div><div class="l">${esc(t("sites"))} / ${esc(t("connectors"))}</div></div>
+      <div><div class="v">${nf(c.apps)}</div><div class="l">${esc(t("applications"))}</div></div></div>
+    <div class="statusline">${progHtml(c, true)}${c.logs_to ? " · " + esc(t("Logs up to: {d}", {d: dt(c.logs_to)})) : ""}</div>
+    ${fl.length ? `<details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">${esc(t("Fields seen in the logs (names only, for checking the mapping)"))}</summary>
+      ${fl.map(([kind, v]) => `<p style="font-size:12px"><b>${esc(t(kind))}</b>: <span class="mono">${esc(v.join(", "))}</span></p>`).join("")}</details>` : ""}`;
+  $("#ztCollect").disabled = isRun(c) || !k.has_credentials;
+}
+function fillZtForm() {
+  const f = $("#ztForm"), c = ZTTEN.find(x => x.id === ZT_EDIT);
+  if (!c) return newZtTenant();
+  ZT_NEW = false; [...f.elements].forEach(el => el.disabled = false);
+  const k = c.config || {}, e = f.elements;
+  $("#ztTitle").textContent = t("Edit: {n}", {n: c.name}) + " · Symantec ZTNA";
+  e.id.value = c.id; e.id.readOnly = true; e.name.value = c.name; fillClientSelect(e.client_id, c.client_id);
+  e.tenant_name.value = k.tenant_name || ""; e.collect_every.value = String(k.collect_every ?? 15);
+  e.allowed_countries.value = k.allowed_countries || ""; e.enabled.checked = k.enabled !== 0;
+  e.retention_days.value = k.retention_days || ""; $("#ztRetHint").textContent = t("days of ZTNA access and audit logs; empty = {n} days", {n: ZT_RET});
+  e.credentials.value = ""; e.credentials.placeholder = t(k.has_credentials ? "•••••••• (empty = no change)" : "paste the value");
+  $("#ztDel").classList.remove("hidden");
+  renderZtProg();
+}
+async function loadZtSettings(light) {
+  await refreshSes();
+  if (!light && !ZT_NEW && (!ZT_EDIT || !ZTTEN.some(c => c.id === ZT_EDIT))) ZT_EDIT = (ztOfClient()[0] || ZTTEN[0] || {}).id || null;
+  renderZtTable();
+  if (light) renderZtProg(); else if (ZT_NEW) newZtTenant($("#ztForm").elements.client_id.value); else fillZtForm();
 }
 
 // ---------------- Settings › Clients ----------------

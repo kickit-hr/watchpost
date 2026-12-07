@@ -49,6 +49,7 @@ created in `./secrets/master_key`: **back it up separately from `./data`**. Imag
 pip install -r requirements.txt
 python demo_data.py            # demo Email Security tenant "demo"
 python ses_demo.py             # demo Endpoint data for the same client
+python ztna_demo.py            # demo ZTNA data for the same client
 python server.py               # http://127.0.0.1:8765
 ```
 

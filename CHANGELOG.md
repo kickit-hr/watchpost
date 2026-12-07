@@ -3,6 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Symantec ZTNA** (Secure Access Cloud), first part: Settings › Symantec ZTNA tenants (tenant name, API token or
+  OAuth 2.0 Client ID:Secret, collection frequency, allowed countries, retention), connection test that also checks
+  that the API client may search logs, collection of Forensics (access) and Audit logs through `POST /v2/logs/forensics`
+  and `/v2/logs/audit` (30-day windows, `search_after` paging, at most 4 requests/s), hourly inventory of sites,
+  connectors and applications, `ztna_collector.py` command line and `ztna_demo.py` demo data.
+  The ZTNA overview, access and audit pages and the weekly ZTNA report follow in the next part.
+
 ## [1.0.2] – 2026-12-07
 
 ### Added

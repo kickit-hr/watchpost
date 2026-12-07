@@ -42,7 +42,8 @@ def status(con):
     s = _get(con)
     n_esc = _count(con, "SELECT COUNT(*) FROM tenant")
     n_ses = _count(con, "SELECT COUNT(*) FROM ses_tenant")
-    if not s.get("done") and (n_esc or n_ses):
+    n_ztna = _count(con, "SELECT COUNT(*) FROM ztna_tenant")
+    if not s.get("done") and (n_esc or n_ses or n_ztna):
         s = {"done": True, "at": int(time.time()), "by": "upgrade", "auto": True}
         mailer._put(con, "setup", s, "system")
         con.commit()
@@ -55,7 +56,7 @@ def status(con):
                          "logo": bool(branding.logo_file(b, default=False))},
         "mail": {"done": bool(m.get("configured")), "provider": m.get("provider", "none"),
                  "enabled": bool(m.get("enabled")), "skipped": bool(s.get("mail_skipped"))},
-        "tenants": {"done": bool(n_esc or n_ses), "esc": n_esc, "ses": n_ses,
+        "tenants": {"done": bool(n_esc or n_ses or n_ztna), "esc": n_esc, "ses": n_ses, "ztna": n_ztna,
                     "clients": _count(con, "SELECT COUNT(*) FROM client")},
         "reports": {"done": bool(_count(con, "SELECT COUNT(*) FROM report_job")),
                     "jobs": _count(con, "SELECT COUNT(*) FROM report_job")},

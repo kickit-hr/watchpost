@@ -203,6 +203,18 @@ HR_EXACT = {
     'Request too large.': 'Zahtjev je prevelik.',
     'Enter an e-mail address or a user name (at least 3 characters).': 'Upišite e-mail adresu ili korisničko ime (barem 3 znaka).',
     'To delete, type the address or user name again.': 'Za brisanje ponovno upišite adresu ili korisničko ime.',
+    # Symantec ZTNA
+    'ZTNA tenant does not exist.': 'ZTNA tenant ne postoji.',
+    'ZTNA tenant does not exist': 'ZTNA tenant ne postoji',
+    'ZTNA credentials missing': 'nedostaje ZTNA vjerodajnica',
+    'Enter the ZTNA tenant name (the part before .luminatesec.com).': 'Upišite naziv ZTNA tenanta (dio ispred .luminatesec.com).',
+    'Enter the API token or Client ID:Client Secret.': 'Upišite API token ili Client ID:Client Secret.',
+    'Data retention: 7-365 days, or empty for the default.': 'Retencija: 7-365 dana ili prazno za zadanu vrijednost.',
+    'Invalid collection frequency.': 'Neispravna učestalost prikupljanja.',
+    'Collection is in progress, try again in a minute.': 'Prikupljanje je u tijeku, pokušajte za minutu.',
+    'Collection is already running.': 'Prikupljanje već traje.',
+    'Collection started.': 'Prikupljanje je pokrenuto.',
+    'The client has Symantec ZTNA tenants. Delete them or move them to another client first.': 'Klijent ima Symantec ZTNA tenante. Najprije ih obrišite ili premjestite drugom klijentu.',
 }
 
 # (regex, replacement) applied in order to parts of a status
@@ -244,6 +256,20 @@ HR_PATTERNS = [
     (r"Test message sent to (\S+)\.", r"Probna poruka je poslana na \1."),
     (r"No certificate: ", "Nema certifikata: "),
     (r"(HTTP \d+), (\d+) records", r"\1, \2 zapisa"),
+    # Symantec ZTNA
+    (r"forensics: (\d+) new of (\d+) received", r"pristupi: \1 novih od \2 primljenih"),
+    (r"audit: (\d+) new of (\d+) received", r"audit: \1 novih od \2 primljenih"),
+    (r"forensics: ", "pristupi: "),
+    (r"sites: (\d+), connectors: (\d+), applications: (\d+)", r"siteovi: \1, konektori: \2, aplikacije: \3"),
+    (r"inventory: ", "inventar: "),
+    (r"connection successful: (OAuth token|static token) OK, sites (\d+), log search allowed",
+     r"veza uspješna: \1 OK, siteova \2, pretraga logova dopuštena"),
+    (r"token rejected: wrong Client ID or Secret", "token odbijen: krivi Client ID ili Secret"),
+    (r"token rejected: the API client has no role \(Settings › Tenant Roles\)", "token odbijen: API klijent nema ulogu (Settings › Tenant Roles)"),
+    (r"no permission: check the API client's role in Tenant Roles \(and Enforce Roles for a Token client\)",
+     "nema prava: provjerite ulogu API klijenta u Tenant Roles (i Enforce Roles za Token klijenta)"),
+    (r"rate limit \(5 requests/s per tenant\)", "ograničenje brzine (5 zahtjeva/s po tenantu)"),
+    (r"request id ", "request id "),
     # Symantec Endpoint (SES)
     (r"events: (\d+) new", r"događaji: \1 novih"),
     (r"events: ", "događaji: "),

@@ -22,6 +22,7 @@ import esc_db
 from wpenv import env
 import secretbox
 import ses_api
+import ztna_api
 import tenants
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -587,6 +588,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if ses_api.handle_get(self, url.path, q, self.tenant_from):  # Symantec Endpoint (SES)
             return
+        if ztna_api.handle_get(self, url.path, q):  # Symantec ZTNA
+            return
         if url.path.startswith("/reports/"):
             self.serve_report_file(url.path)
             return
@@ -711,6 +714,8 @@ class Handler(BaseHTTPRequestHandler):
         ctl = tenants.control()
         try:
             if ses_api.handle_post(self, url.path, data, ctl):  # Symantec Endpoint (SES)
+                return
+            if ztna_api.handle_post(self, url.path, data, ctl):  # Symantec ZTNA
                 return
             if url.path == "/api/tenants/save":
                 try:
