@@ -161,10 +161,14 @@ docker compose exec worker python esc_collector.py --tenant acme --reset 2
 Watchpost uses the ICDm REST API with read-only rights.
 
 1. Sign in to the Endpoint Security console of the tenant (`sep.securitycloud.symantec.com`, EU:
-   `sep.eu.securitycloud.symantec.com`) with an Administrator role.
+   `sep.eu.securitycloud.symantec.com`) with the default **Super Administrator** or **Administrator** role.
+   Duplicated or custom roles cannot manage client applications.
 2. **Integration › Client Applications › Add Client Application**, a name such as `watchpost-read-only`.
-3. Grant only view/read rights for events (Event Search), incidents (needs SES Complete) and devices. Do not grant
-   commands, policies, quarantine or any manage/delete right.
+3. On the **Details** tab check only view privileges: **Investigation › Incident › View** is required for incidents
+   (needs SES Complete). Other *View* items are harmless but not used. Event search and the device list have no
+   separate privilege. Do not check Device Commands, Devices/Device Group changes, Investigation actions (Endpoint
+   Search, Dump, Get File, Quarantine File, Sandbox, Live Shell), Incident comment/edit, Policy changes, Agent
+   Deployment, SEPM Enroll or any *Manage*/*Delete* item.
 4. Save, then **⋯ › Client Secret** and copy the **OAuth Credentials** value. Store it in a password manager.
 5. In Watchpost: Settings › Symantec Endpoint tenants: region (US/EU from the console address), the OAuth
    credentials, *Test connection*, *Collect now*.
