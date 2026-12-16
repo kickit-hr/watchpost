@@ -1,5 +1,6 @@
 # Watchpost: web console + worker (collectors and scheduled reports). Platforms: linux/amd64, linux/arm64.
-FROM python:3.12-slim-bookworm
+# Docker Hub's official python image through Google's public mirror (GitHub runners were refused by Docker Hub).
+FROM mirror.gcr.io/library/python:3.12-slim-bookworm
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Watchpost" \
