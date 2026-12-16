@@ -1,6 +1,7 @@
 """Removes low-level SES events (EDR telemetry, routine reputation lookups) from existing databases.
 
-Same rule as the collector filter (ses_db.NOISE_SQL): only Info/Warning events without a threat are deleted.
+Same rule as the collector filter (ses_db.NOISE_SQL): Info/Warning telemetry without a threat, and
+type 8031 (File Detection) without a threat at any severity, are deleted.
 
     python ses_prune.py                    # dry run: counts per type/feature/severity and how much would be deleted
     python ses_prune.py --apply            # deletes (in batches) and runs VACUUM
