@@ -51,7 +51,7 @@ The script uses `sudo` only where needed and changes nothing outside the install
 
 Change the defaults with environment variables in front of `sh`, for example
 `curl -fsSL .../install.sh | WATCHPOST_DIR=/srv/watchpost WATCHPOST_PORT=8080 WATCHPOST_PUBLIC_HOST=watchpost.example.com sh`.
-On an existing installation it stops without changes; upgrade as described in [UPGRADE.md](UPGRADE.md).
+On an existing installation it stops without changes; upgrade as described in [Upgrade](#upgrade).
 On Synology, use the manual steps below (Container Manager project, `PUID`/`PGID` of the shared folder owner).
 
 If the browser shows *Forbidden: the host name ... is not allowed*, add that name or IP to
@@ -218,6 +218,28 @@ Back up two things, separately:
 For a consistent copy stop the stack first (`docker compose stop`), or use a file-system snapshot (Btrfs, ZFS).
 Restore: put both back, check the owner (`PUID`/`PGID`), `docker compose up -d`. Without the master key the data is
 readable, but every stored password and API secret must be entered again.
+
+## Upgrade
+
+The image is public, so upgrading needs no `docker login`. Database changes run automatically when the new version
+starts. Read the [CHANGELOG](../CHANGELOG.md) first; [UPGRADE.md](UPGRADE.md) has the details, rollback and the move
+from older self-built installations.
+
+For an installation made with `install.sh` (folder `/opt/watchpost`; prefix `docker` with `sudo` if your user is not in
+the `docker` group):
+
+```sh
+cd /opt/watchpost
+docker compose stop
+tar czf ~/watchpost-backup-$(date +%Y%m%d).tgz data secrets .env
+sed -i 's/^WATCHPOST_VERSION=.*/WATCHPOST_VERSION=1.0.4/' .env     # the release you want
+docker compose pull
+docker compose up -d
+docker compose logs --tail=50 web worker
+```
+
+With `WATCHPOST_VERSION=latest` skip the `sed` line: `pull` and `up -d` fetch the newest release.
+To roll back, put the previous version back in `.env`, restore the backup over the folder and run `docker compose up -d`.
 
 ## Troubleshooting
 
