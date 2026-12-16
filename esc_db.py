@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS incident (
     UNIQUE (x_msg_ref, security_service, verdict, action, malware_name)
 );
 CREATE INDEX IF NOT EXISTS ix_incident_ts ON incident(ts);
+CREATE INDEX IF NOT EXISTS ix_incident_ref ON incident(x_msg_ref);
 CREATE TABLE IF NOT EXISTS click_event (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     x_msg_ref TEXT,

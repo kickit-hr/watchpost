@@ -43,6 +43,13 @@ class SesApi:
     def one(self, sql, args=()):
         return self.con.execute(sql, args).fetchone()[0]
 
+    def page(self, default=500):
+        """limit/offset of a list page (the console asks for 25, 50 or 100 rows)."""
+        try:
+            return max(1, min(int(self.p("limit", default)), 1000)), max(0, int(self.p("offset", 0)))
+        except ValueError:
+            return default, 0
+
     # ---------- overview ----------
     def summary(self):
         s = self.since
@@ -118,7 +125,7 @@ class SesApi:
         w = " AND ".join(where)
         rows = self.rows(f"""SELECT uuid, ts, type_id, type_name, severity_id, feature_name, device_name, user_name,
                                     threat_name, file_name, file_path, disposition_id, message
-                             FROM ses_event WHERE {w} ORDER BY ts DESC LIMIT 500""", args)
+                             FROM ses_event WHERE {w} ORDER BY ts DESC LIMIT ? OFFSET ?""", args + list(self.page()))
         return {"rows": rows, "total": self.one(f"SELECT COUNT(*) FROM ses_event WHERE {w}", args)}
 
     def event(self):
@@ -140,11 +147,12 @@ class SesApi:
             args.append(self.since)
         rows = self.rows(f"""SELECT uid, ref, created, modified, state_id, severity_id, priority_id, type, summary,
                                     conclusion, resolution, device_names FROM ses_incident
-                             WHERE {' AND '.join(where)} ORDER BY COALESCE(modified, created) DESC LIMIT 500""", args)
+                             WHERE {' AND '.join(where)} ORDER BY COALESCE(modified, created) DESC LIMIT ? OFFSET ?""", args + list(self.page()))
         for r in rows:
             r["device_names"] = json.loads(r["device_names"] or "[]")
         cfg = getattr(self, "cfg", None)
-        return {"rows": rows, "incidents_status": cfg["incidents_status"] if cfg else None}
+        total = self.one(f"SELECT COUNT(*) FROM ses_incident WHERE {' AND '.join(where)}", args)
+        return {"rows": rows, "total": total, "incidents_status": cfg["incidents_status"] if cfg else None}
 
     def incident(self):
         r = self.con.execute("SELECT * FROM ses_incident WHERE uid=?", (self.p("uid", ""),)).fetchone()

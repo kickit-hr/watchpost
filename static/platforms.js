@@ -275,10 +275,18 @@ window.goto = goto;
 
 // ---------------- platforms and views ----------------
 const ESC_VIEWS = ["overview", "threats", "clicks", "auth", "search", "quarantine", "top"];
-const PF_OF = v => ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !== "ses-settings" ? "ses" : v === "home" ? "all"
+// A shared page opened from a platform menu (Reports from Email Security, Settings items from Symantec Endpoint)
+// keeps that platform's menu; opened from the sidebar or the Settings menu on the right it is the shared page.
+let NAV_CTX = null;
+const setCtx = (v, pf) => { NAV_CTX = pf ? {v, pf} : null; };
+const PF_OF = v => NAV_CTX && NAV_CTX.v === v ? NAV_CTX.pf : ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !== "ses-settings" ? "ses" : v === "home" ? "all"
   : v === "report" ? "reports" : "settings";
+const basePf = v => { const c = NAV_CTX; NAV_CTX = null; const r = PF_OF(v); NAV_CTX = c; return r; };
+const PERIOD_VIEWS = [...ESC_VIEWS, "home", "ses-overview", "ses-events", "ses-incidents"];
 const TITLE = {all: "All platforms", esc: "Email Security.cloud", ses: "Symantec Endpoint", reports: "Reports", settings: "Settings"};
-const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["ses-events", "Events"], ["ses-incidents", "Incidents"], ["ses-devices", "Devices"], ["ses-settings", "Settings"]],
+// an entry [view, label] is a button, [label, [[view, label], ...]] a drop-down menu (same as Threats / Messages)
+const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["Threats", [["ses-events", "Events"], ["ses-incidents", "Incidents"]]], ["ses-devices", "Devices"],
+    ["Settings", [["ses-settings", "Symantec Endpoint tenants"], ["clients", "Clients"], ...(loaders.retention ? [["retention", "Data retention"]] : [])]]],
   reports: [["report", "Reports"]],
   settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
     ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["status", "Status"]]};
@@ -296,6 +304,8 @@ Object.defineProperty(window, "CUR_CLIENT", { get: () => CUR });
 
 // the existing ESC menu gets a platform tag; new buttons go into the same <nav>
 [...$("#nav").children].forEach(el => el.dataset.pf = "esc");
+$("#nav > button[data-v=report]").onclick = () => { setCtx("report", "esc"); closeMenus(); goto("report"); };
+document.querySelectorAll(".ctrl .ddm button[data-v]").forEach(b => b.onclick = () => { setCtx(); closeMenus(); goto(b.dataset.v); });
 const navExtra = document.createElement("span");
 navExtra.id = "navPf"; navExtra.style.display = "contents"; navExtra.setAttribute("data-dyn", "");
 $("#nav").appendChild(navExtra);
@@ -303,14 +313,19 @@ $("#nav").appendChild(navExtra);
 window.updateTitle = () => { document.title = t(TITLE[PF]) + " · " + ((window.BRAND && window.BRAND.display_name) || "Watchpost"); };
 function renderNav() {
   [...$("#nav").children].forEach(el => { if (el.dataset.pf === "esc") el.classList.toggle("hidden", PF !== "esc"); });
-  navExtra.innerHTML = (NAV[PF] || []).map(([v, l]) => `<button data-v="${v}" class="${v === view ? "on" : ""}">${esc(t(l))}</button>`).join("");
-  navExtra.querySelectorAll("button").forEach(b => b.onclick = () => { closeMenus(); goto(b.dataset.v); });
+  const btn = ([v, l]) => `<button data-v="${v}" class="${v === view ? "on" : ""}">${esc(t(l))}</button>`;
+  navExtra.innerHTML = (NAV[PF] || []).map(e => Array.isArray(e[1])
+    ? `<div class="dd"><button type="button" class="ddb${e[1].some(x => x[0] === view) ? " on" : ""}">${esc(t(e[0]))} <span class="car">▾</span></button><div class="ddm">${e[1].map(btn).join("")}</div></div>`
+    : btn(e)).join("");
+  navExtra.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { const v = b.dataset.v;
+    setCtx(); const own = PF_OF(v); setCtx(v, ["esc", "ses"].includes(PF) && own !== PF ? PF : null); closeMenus(); goto(v); });
+  navExtra.querySelectorAll(".ddb").forEach(b => b.onclick = () => { const d = b.parentElement; closeMenus(d); d.classList.toggle("open"); });
   $("#pfTitle").textContent = t(TITLE[PF]);
   updateTitle();
 }
 
 function sideItem(v, ic, cls, title, sub, dot, off) {
-  return `<button class="it${off ? " off" : ""}${!off && PF_OF(view) === PF_OF(v) ? " on" : ""}" ${off ? "disabled" : `data-go="${v}"`}>
+  return `<button class="it${off ? " off" : ""}${!off && PF_OF(view) === basePf(v) ? " on" : ""}" ${off ? "disabled" : `data-go="${v}"`}>
     <span class="ic ${cls}">${ic}</span><span class="tx"><b>${esc(t(title))}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${dot || ""}</button>`;
 }
 const escBad = x => x.last_collect_status && /greška|error|401|403|mrežna|network/i.test(x.last_collect_status);
@@ -334,7 +349,7 @@ function renderSide() {
       <div class="grp" data-l="Shared"></div><div id="sideC"></div>
       <div class="spacer"></div><div id="sideD"></div>`;
     side.dataset.built = "1";
-    side.addEventListener("click", ev => { const b = ev.target.closest("[data-go]"); if (b) goto(b.dataset.go); });
+    side.addEventListener("click", ev => { const b = ev.target.closest("[data-go]"); if (!b) return; setCtx(); goto(b.dataset.go); });
     $("#clientSel").onchange = () => setClient($("#clientSel").value);
   }
   side.querySelectorAll(".grp").forEach(g => g.textContent = t(g.dataset.l));
@@ -380,8 +395,8 @@ function fillSesTen() {
 }
 function updateCtrl() {
   const pf = PF_OF(view);
-  $("#tenant").classList.toggle("hidden", !(pf === "esc" || view === "report") || escOfClient().length < 2);
-  $("#sesTen").classList.toggle("hidden", pf !== "ses" || sesOfClient().length < 2);
+  $("#tenant").classList.toggle("hidden", !(ESC_VIEWS.includes(view) || view === "report") || escOfClient().length < 2);
+  $("#sesTen").classList.toggle("hidden", !(pf === "ses" && view.startsWith("ses-") && view !== "ses-settings") || sesOfClient().length < 2);
 }
 async function setClient(id) {
   CUR = id; try { localStorage.setItem("esc-client", id); } catch {}
@@ -394,6 +409,7 @@ async function setClient(id) {
 const sesTenSel = document.createElement("select");
 sesTenSel.id = "sesTen"; sesTenSel.className = "hidden"; sesTenSel.title = "Symantec Endpoint tenant"; sesTenSel.setAttribute("data-not", "");
 $("#tenant").after(sesTenSel);
+ddSelect(sesTenSel);
 sesTenSel.onchange = () => { try { localStorage.setItem("esc-ses-tenant", SES_T()); } catch {}; loaders[view](); };
 
 // ---------------- sections (HTML is built in JS for translation) ----------------
@@ -406,23 +422,23 @@ const SECTIONS = {
         <div class="pb"><div><canvas id="hTs"></canvas></div></div></div>
       <div class="card"><div class="ph"><h2>${t("Top targets and threats")}</h2><span>${t("per platform")}</span></div><div id="hTop"></div></div></div>
     <div class="card hEvents"><div class="ph"><h2>${t("Events")}</h2><span>${t("all sources · newest first")}</span></div><div class="scroll" style="max-height:560px"><table id="hLatest"></table></div></div>`,
-  "ses-overview": () => `<div class="banner hidden" id="sBanner"></div><div class="grid kpis" id="sKpis"></div>
+  "ses-overview": () => `<div class="banner hidden" id="sBanner"></div>
     <div class="card"><h2>${t("Events by day and severity")}</h2><div style="height:280px"><canvas id="sTs"></canvas></div><div class="statusline" id="sStat"></div><div class="statusline" id="sProg" style="margin-top:4px"></div></div>
     <div class="grid two"><div class="card"><h2>${t("Top threats")}</h2><div id="sThreats"></div></div>
       <div class="card"><h2>${t("Event types")}</h2><div class="scroll" style="max-height:300px"><table id="sTypes"></table></div></div></div>
     <div class="grid two"><div class="card"><h2>${t("Devices with most events (minor+)")}</h2><div id="sTopDev"></div></div>
       <div class="card"><h2>${t("Users with most events (minor+)")}</h2><div id="sTopUsr"></div></div></div>
-    <div class="card"><h2>${t("Latest incidents")}</h2><div class="scroll"><table id="sInc"></table></div></div>`,
+    <div class="card"><h2>${t("Latest incidents")} <span class="muted" id="sIncCount"></span></h2><div class="scroll"><table id="sInc"></table></div><div class="pager" id="sIncPg"></div></div>`,
   "ses-events": () => `<div class="card toolbar"><input id="eQ" placeholder="${esc(t("Search (device, user, threat, file, SHA-256)"))}">
       <select id="eSev"><option value="">${t("All severities")}</option><option value="3">${t("Minor and above")}</option><option value="4">${t("Major and above")}</option><option value="5">${t("Critical and above")}</option></select>
       <button class="btn" id="eGo">${t("Search")}</button><span class="count" id="eCount"></span></div>
-    <div class="card"><div class="scroll"><table id="eTable"></table></div></div>`,
+    <div class="card"><div class="scroll"><table id="eTable"></table></div><div class="pager" id="ePg"></div></div>`,
   "ses-incidents": () => `<div class="card toolbar"><select id="iState"><option value="open">${t("Open")}</option><option value="period">${t("Created in period")}</option><option value="all">${t("All")}</option></select>
       <span class="count" id="iCount"></span></div><div id="iNote"></div>
-    <div class="card"><div class="scroll"><table id="iTable"></table></div></div>`,
+    <div class="card"><div class="scroll"><table id="iTable"></table></div><div class="pager" id="iPg"></div></div>`,
   "ses-devices": () => `<div class="card toolbar"><select id="dF"><option value="all">${t("All devices")}</option><option value="offline">${t("Offline only")}</option>
       <option value="outdated">${t("Outdated agent")}</option><option value="risk">${t("At risk")}</option></select><div class="catpick" id="dGrp"></div><span class="muted" id="dNewest"></span><span class="count" id="dCount"></span></div>
-    <div class="card"><div class="scroll"><table id="dTable"></table></div></div>`,
+    <div class="card"><div class="scroll"><table id="dTable"></table></div><div class="pager" id="dPg"></div></div>`,
   "ses-settings": () => sesSettingsHtml(),
   clients: () => clientsHtml(),
   noesc: () => `<div class="card"><h2>${esc(t("The client has no Email Security tenant."))}</h2><p class="muted">${esc(t("Add one in Settings › Email Security tenants."))}</p>
@@ -439,6 +455,7 @@ function buildSections() {
   bindSesForm(); bindClientForm();
   $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
+  ["#eSev", "#iState", "#dF"].forEach(x => ddSelect($(x), true));
   { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
     if (prev) { DGRP.setItems(DROWS_GROUPS()); DGRP.set(DROWS_GROUPS().filter(prev.has)); } }
 }
@@ -599,17 +616,34 @@ async function loadHome() {
   $("#hLatest").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => rows[tr.dataset.i].go());
   document.querySelectorAll("#v-home [data-go2]").forEach(b => b.onclick = ev => { ev.stopPropagation(); goto(b.dataset.go2); });
 }
-async function loadSesOverview() {
-  const [s, ts, top, inc] = await Promise.all([sesApi("summary"), sesApi("timeseries"), sesApi("top"), sesApi("incidents", {state: "open"})]);
+// KPI tiles above every Symantec Endpoint subpage (Overview, Events, Incidents, Devices)
+const SES_KPI_VIEWS = ["ses-overview", "ses-events", "ses-incidents", "ses-devices"];
+function renderSesKpis(s) {
+  const k = [["Open incidents", s.incidents_open, "--sev-crit", "ses-incidents"], ["Detections (major+ or threat)", s.detections, "--sev-major", "ses-events:4"],
+    ["Total events", s.events, "--accent", "ses-events:"], ["Devices", s.devices, "--c-other", "ses-devices:all"], ["Offline", s.offline, "--c-other", "ses-devices:offline"],
+    ["At-risk devices", s.at_risk, "--sev-crit", "ses-devices:risk"], ["Outdated agent", s.outdated, "--sev-minor", "ses-devices:outdated"]];
+  const cur = ([v, f]) => v === view && (f === undefined || (v === "ses-devices" ? ($("#dF").value || "all") === f : ($("#eSev").value === "4") === (f === "4")));
+  $("#sKpis").innerHTML = k.map(([l, v, col, g], i) => `<div class="card kpi${cur(g.split(":").length > 1 ? g.split(":") : [g]) ? " cur" : ""}" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  $("#sKpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const [v, f] = k[el.dataset.i][3].split(":"); show(v);
+    if (v === "ses-devices") $("#dF").value = f || "all"; if (v === "ses-events") $("#eSev").value = f || ""; loaders[v](); });
+}
+const loadSesKpis = async () => renderSesKpis(await sesApi("summary"));
+const sIncPg = pager("#sIncPg", keep => loadSesOvInc(keep)), ePg = pager("#ePg", keep => loadSesEvents(keep)),
+      iPg = pager("#iPg", keep => loadSesIncidents(keep)), dPg = pager("#dPg", keep => renderSesDevices(keep));
+async function loadSesOvInc(keep) {
+  const inc = await sesApi("incidents", {state: "open", ...sIncPg.q(keep)});
+  $("#sIncCount").textContent = countTxt(inc.total || 0);
+  incTable("#sInc", inc.rows || []);
+  sIncPg.render(inc.total || 0);
+}
+async function loadSesOverview(keep) {
+  if (keep === true) return loadSesOvInc(true);
+  loadSesOvInc();
+  const [s, ts, top] = await Promise.all([sesApi("summary"), sesApi("timeseries"), sesApi("top")]);
   sesMissing("#sBanner", s);
   if (s.agg) { const b = $("#sBanner"); const extra = esc(t(AGG_NOTE, {n: s.detail_days}));
     b.innerHTML = b.classList.contains("hidden") ? extra : b.innerHTML + "<br>" + extra; b.classList.remove("hidden"); }
-  const k = [["Open incidents", s.incidents_open, "--sev-crit", "ses-incidents"], ["Detections (major+ or threat)", s.detections, "--sev-major", "ses-events"],
-    ["Total events", s.events, "--accent", "ses-events"], ["Devices", s.devices, "--c-other", "ses-devices"], ["Offline", s.offline, "--c-other", "ses-devices:offline"],
-    ["At-risk devices", s.at_risk, "--sev-crit", "ses-devices:risk"], ["Outdated agent", s.outdated, "--sev-minor", "ses-devices:outdated"]];
-  $("#sKpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
-  $("#sKpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const [v, f] = k[el.dataset.i][3].split(":"); show(v);
-    if (v === "ses-devices") $("#dF").value = f || "all"; if (v === "ses-events") $("#eSev").value = k[el.dataset.i][0].startsWith("Detections") ? "4" : ""; loaders[v](); });
+  renderSesKpis(s);
   const days = [...new Set((ts.rows || []).map(r => r.day))];
   const lv = ["critical", "major", "minor", "info"];
   if (typeof Chart !== "undefined") {
@@ -625,19 +659,20 @@ async function loadSesOverview() {
   bars($("#sTopDev"), top.devices || [], r => { show("ses-events"); $("#eQ").value = r.k; loadSesEvents(); });
   bars($("#sTopUsr"), top.users || [], r => { show("ses-events"); $("#eQ").value = r.k; loadSesEvents(); });
   $("#sTypes").innerHTML = th(["Type", "Count"]) + (top.types || []).map(r => `<tr><td>${esc(r.type_name || TYPES[r.type_id] || r.name || "")} <span class="muted">${esc(r.type_id ?? "")}</span></td><td>${nf(r.n)}</td></tr>`).join("");
-  incTable("#sInc", (inc.rows || []).slice(0, 10));
   loadSesProgress().catch(() => {});
 }
-async function loadSesEvents() {
-  const d = await sesApi("events", {q: $("#eQ").value.trim(), sev: $("#eSev").value});
-  $("#eCount").textContent = t("{n} events", {n: nf(d.total)}) + (d.total > 500 ? t(", showing 500") : "");
+async function loadSesEvents(keep) {
+  const d = await sesApi("events", {q: $("#eQ").value.trim(), sev: $("#eSev").value, ...ePg.q(keep)});
+  $("#eCount").textContent = t("{n} events", {n: nf(d.total)});
   evTable("#eTable", d.rows || []);
+  ePg.render(d.total || 0);
 }
-async function loadSesIncidents() {
-  const d = await sesApi("incidents", {state: $("#iState").value});
-  $("#iCount").textContent = nf((d.rows || []).length);
+async function loadSesIncidents(keep) {
+  const d = await sesApi("incidents", {state: $("#iState").value, ...iPg.q(keep)});
+  $("#iCount").textContent = nf(d.total || 0);
   $("#iNote").innerHTML = d.incidents_status === "no_licence" ? `<div class="banner">${esc(t("Incidents not available: the application has no permission or the client has no SES Complete licence."))}</div>` : "";
   incTable("#iTable", d.rows || []);
+  iPg.render(d.total || 0);
 }
 let DGRP = null, DROWS = [];
 const DROWS_GROUPS = () => [...new Set(DROWS.map(r => r.grp || ""))].sort((a, b) => a.localeCompare(b));
@@ -648,17 +683,19 @@ async function loadSesDevices() {
   $("#dNewest").textContent = d.newest_agent ? t("Newest agent version: {v}", {v: d.newest_agent}) : "";
   renderSesDevices();
 }
-function renderSesDevices() {
+function renderSesDevices(keep) {
   // device groups are filtered here: the device list of one tenant is small and comes in one piece
   const rows = DROWS.filter(r => DGRP.has(r.grp || ""));
+  const shown = dPg.slice(rows, keep);
   $("#dCount").textContent = rows.length === DROWS.length ? nf(rows.length) : `${nf(rows.length)} / ${nf(DROWS.length)}`;
   $("#dTable").innerHTML = th(["Name", "OS", "Group", "Status", "Online", "Agent", "Last seen", "Events (minor+)"]) +
-    rows.map(r => `<tr>${tdx(r.name)}${tdx([r.os, r.os_ver].filter(Boolean).join(" "))}${tdx(r.grp)}<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>
+    shown.map(r => `<tr>${tdx(r.name)}${tdx([r.os, r.os_ver].filter(Boolean).join(" "))}${tdx(r.grp)}<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>
       <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
       <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
 }
 Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
                         "ses-devices": loadSesDevices});
+["ses-events", "ses-incidents", "ses-devices"].forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { if (a[0] !== true) loadSesKpis().catch(() => {}); return f(...a); }; });
 
 // ---------------- Settings › Symantec Endpoint tenants: list, edit, progress ----------------
 const EVERY = [5, 15, 30, 60, 180, 360, 1440, 0];
@@ -857,10 +894,12 @@ show = v => {
   _show(v);
   PF = PF_OF(v);
   if (noEsc) { $("#v-" + v).classList.add("hidden"); $("#v-noesc").classList.remove("hidden"); }
-  const esc_ = PF === "esc" && !noEsc;
+  const esc_ = PF === "esc" && !noEsc && v !== "report";   // the report form has its own period and domains
   $("#dir").classList.toggle("hidden", !esc_);
   if (!esc_) $("#dom").classList.add("hidden");
-  $("#days").classList.toggle("hidden", ["reports", "settings"].includes(PF) || v === "ses-devices" || noEsc);
+  $("#days").classList.toggle("hidden", !PERIOD_VIEWS.includes(v) || noEsc);
+  $("#kpis").classList.toggle("hidden", !ESC_VIEWS.includes(v) || noEsc);
+  $("#sKpis").classList.toggle("hidden", !SES_KPI_VIEWS.includes(v));
   updateCtrl(); renderNav(); renderSide();
 };
 // ESC loaders are skipped when the client has no ESC tenant (the server would otherwise return another client's first tenant)

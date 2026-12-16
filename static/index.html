@@ -131,6 +131,40 @@
   pre { background: #f6f8fa; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; max-height: 360px; }
   .banner { background: #fff8c5; border: 1px solid #e3d27a; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
   .hidden { display: none; }
+  /* list pages: 25 / 50 / 100 rows */
+  .pager { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .pager:empty { display: none; }
+  .pager .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .pager .seg button { font: inherit; border: 0; background: #fff; color: var(--muted); padding: 4px 10px; cursor: pointer; }
+  .pager .seg button + button { border-left: 1px solid var(--line); }
+  .pager .seg button.on { background: var(--ink); color: #fff; }
+  .pager .pgs { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+  .pager .pgs button { font: inherit; min-width: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); cursor: pointer; }
+  .pager .pgs button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .pager .pgs button:disabled { opacity: .4; cursor: default; }
+  .pager .gap { padding: 0 2px; }
+  /* select shown as a menu like Threats / Messages (ddSelect) */
+  .ddsel .ddb { display: inline-flex; align-items: center; gap: 6px; }
+  .ddsel .ddm { max-height: 60vh; overflow-y: auto; }
+  .ddm button.ddo.on::after { content: "✓"; float: right; margin-left: 14px; color: var(--accent); }
+  .ddsel.box .ddb { border: 1px solid var(--line); color: var(--ink); padding: 6px 28px 6px 8px; border-radius: 7px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23121B24'/%3E%3C/svg%3E") no-repeat right 10px center / 9px 5px; }
+  .ddsel.box .car { display: none; }
+  table.mt td.trunc { max-width: 170px; } table.mt td.trunc.w { max-width: 230px; }
+  .ddsel.box.part .ddb { border-color: var(--accent); font-weight: 600; }
+  .ddsel.box .ddb:hover, .ddsel.box.open > .ddb { background-color: #fff; border-color: #CFCCC3; }
+  .kpi.cur { box-shadow: 0 0 0 2px var(--ink); }
+  .kpistrip { margin-bottom: 16px; }
+  .lbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .lbar .colsel { margin-left: auto; }
+  .colsel .ddm { left: auto; right: 0; min-width: 240px; }
+  .colrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; }
+  .colrow:hover { background: var(--bg); }
+  .colrow label { flex: 1; display: flex; gap: 8px; align-items: center; cursor: pointer; white-space: nowrap; }
+  .colrow input { width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--accent); }
+  .ddm .colrow button { width: auto; display: inline-block; padding: 2px 7px; color: var(--muted); }
+  .ddm .colrow button:disabled { opacity: .3; cursor: default; }
+  .colfoot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
   .mgrp { display: contents; } .mgrp.hidden { display: none; }
   #mForm div:not(.row) > input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
   .kv td { padding: 5px 10px 5px 0; vertical-align: top; } .kv code { word-break: break-all; }
@@ -188,27 +222,27 @@
 <main>
   <div id="setupBar" class="setup-bar hidden" data-dyn></div>
   <div id="banner" class="banner hidden"></div>
+  <div class="grid kpis kpistrip hidden" id="kpis"></div>
+  <div class="grid kpis kpistrip hidden" id="sKpis"></div>
 
   <section id="v-overview">
-    <div class="grid kpis" id="kpis"></div>
     <div class="grid two">
       <div class="card" style="grid-column: 1 / -1"><h2>Traffic by day and category</h2><div style="height:300px"><canvas id="ts"></canvas></div></div>
       <div class="card"><h2>Category share</h2><div style="height:260px"><canvas id="pie"></canvas></div></div>
       <div class="card qw"><h2>Admin quarantine</h2><div id="ovQ"></div></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Latest incidents</h2><div class="scroll" style="max-height:340px"><table id="recentInc"></table></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Latest incidents <span class="muted" id="recentCount"></span></h2><div class="lbar" id="recentBar"></div><div class="scroll"><table id="recentInc"></table></div><div class="pager" id="recentPg"></div></div>
     </div>
   </section>
 
   <section id="v-threats" class="hidden">
     <div class="card toolbar">
-      <div class="catpick" id="tCat"></div>
       <select id="tSev"><option value="">All severities</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
     </div>
     <div class="grid two">
       <div class="card"><h2>Incidents by service</h2><div id="tSvc"></div></div>
       <div class="card"><h2>Top malware</h2><div id="tMal"></div></div>
       <div class="card" style="grid-column: 1 / -1"><h2>Incidents <span class="muted" id="tCount"></span></h2>
-        <div class="scroll"><table id="tTable"></table></div></div>
+        <div class="lbar" id="tBar"></div><div class="scroll"><table id="tTable"></table></div><div class="pager" id="tPg"></div></div>
     </div>
   </section>
 
@@ -218,10 +252,9 @@
         <input name="sender" placeholder="Sender">
         <input name="recipient" placeholder="Recipient">
         <input name="subject" placeholder="Subject">
-        <div class="catpick" id="sCat" data-name="category"></div>
         <button class="btn">Search</button>
     </form>
-    <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="scroll"><table id="sTable"></table></div></div>
+    <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="lbar" id="sBar"></div><div class="scroll"><table id="sTable"></table></div><div class="pager" id="sPg"></div></div>
   </section>
 
   <section id="v-quarantine" class="hidden">
@@ -234,7 +267,7 @@
     <div class="grid two">
       <div class="card"><h2>Recipients with the most quarantined messages</h2><div id="qRcpt"></div></div>
       <div class="card"><h2>About this view</h2><p class="muted">This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Quarantined messages <span class="muted" id="qCount"></span></h2><div class="scroll"><table id="qTable"></table></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Quarantined messages <span class="muted" id="qCount"></span></h2><div class="lbar" id="qBar"></div><div class="scroll"><table id="qTable"></table></div><div class="pager" id="qPg"></div></div>
     </div>
   </section>
 
@@ -251,14 +284,14 @@
     <div class="grid two">
       <div class="card"><h2>Users with the most clicks</h2><div id="cUsers"></div></div>
       <div class="card"><h2>What is click-time</h2><p class="muted">Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Clicks</h2><div class="scroll"><table id="cTable"></table></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Clicks <span class="muted" id="cCount"></span></h2><div class="scroll"><table id="cTable"></table></div><div class="pager" id="cPg"></div></div>
     </div>
   </section>
 
   <section id="v-auth" class="hidden">
     <div class="grid kpis" id="aKpis"></div>
     <div class="card"><h2>Sender domains with SPF/DKIM/DMARC failures or look-alike names <span class="muted" id="aOwn"></span></h2>
-      <div class="scroll"><table id="aTable"></table></div></div>
+      <div class="scroll"><table id="aTable"></table></div><div class="pager" id="aPg"></div></div>
   </section>
 
   <section id="v-status" class="hidden">
@@ -855,6 +888,24 @@ const HR = {
   "reset 3 days": "reset 3 dana",
   "reset 7 days": "reset 7 dana",
   "Reports": "Izvještaji",
+  "Show": "Prikaži",
+  "Columns": "Kolone",
+  "Move up": "Pomakni gore",
+  "Move down": "Pomakni dolje",
+  "Default columns": "Zadane kolone",
+  "All verdicts": "Sve presude",
+  "{n} verdicts": "{n} presuda",
+  "All actions": "Sve akcije",
+  "{n} actions": "{n} akcija",
+  "All policies": "Sve politike",
+  "{n} policies": "{n} politika",
+  "quarantine only": "samo karantena",
+  "Sender IP": "IP pošiljatelja",
+  "Country": "Država",
+  "{a}–{b} of {n}": "{a}–{b} od {n}",
+  "Previous": "Prethodna",
+  "Next": "Sljedeća",
+  "Policy": "Politika",
   "Language": "Jezik",
   "Settings": "Postavke",
   "Quarantine": "Karantena",
@@ -1087,24 +1138,168 @@ function bars(el, rows, onClick) {
   if (onClick) el.querySelectorAll(".bar").forEach(b => b.onclick = () => onClick(rows[b.dataset.i]));
 }
 
-function msgTable(el, rows) {
-  el.innerHTML = th(["Time", "Direction", "Sender", "Recipient", "Subject", "Category", "Action"]) +
-    rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${r.is_outbound ? t("out") : t("in")}</td>
-      ${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}<td>${tag(r.category)}</td>${tdx(r.action || "")}</tr>`).join("");
+// One column set for every message / incident list (Latest incidents, Threats, Message search, Quarantine).
+// Verdict = verdict + malware name; Policy = the security service, plus the rule when the feed names one.
+// Which columns are shown and their order is one setting for all these lists (localStorage wp-msg-cols).
+const verdictTxt = r => [r.verdict, r.malware_name].filter(Boolean).join(" · ");
+const policyTxt = r => [r.security_service, r.reason && /rule|policy/i.test(r.reason) ? r.reason : ""].filter(Boolean).join(" · ");
+const MCOL = {
+  time: ["Time", r => tdt(r.ts)],
+  sender: ["Sender", r => tdx(r.env_from)],
+  recipient: ["Recipient", r => tdx(rcpt(r.env_to))],
+  subject: ["Subject", r => tdx(r.subject, 1)],
+  category: ["Category", r => `<td>${r.category ? tag(r.category) : ""}</td>`],
+  verdict: ["Verdict", r => tdx(verdictTxt(r))],
+  action: ["Action", r => tdx(r.action || "")],
+  policy: ["Policy", r => tdx(policyTxt(r))],
+  direction: ["Direction", r => `<td>${r.is_outbound == null ? "" : r.is_outbound ? esc(t("out")) : esc(t("in"))}</td>`],
+  severity: ["Severity", r => `<td>${esc(r.severity || "")}</td>`],
+  ip: ["Sender IP", r => `<td class="nw">${esc(r.sender_ip || "")}</td>`],
+  country: ["Country", r => `<td>${esc(r.country || "")}</td>`],
+  pen: ["PEN ID", r => `<td class="mono nw">${esc(r.pen_id || "")}</td>`, "quarantine only"],
+};
+const MCOL_DEF = {order: ["time", "sender", "recipient", "subject", "category", "verdict", "action", "policy", "pen", "direction", "severity", "ip", "country"],
+                  off: ["direction", "severity", "ip", "country"]};
+let MCOLS = MCOL_DEF;
+try { const v = JSON.parse(localStorage.getItem("wp-msg-cols") || "null");
+  if (v && Array.isArray(v.order)) { const order = v.order.filter(k => MCOL[k]); Object.keys(MCOL).forEach(k => { if (!order.includes(k)) order.push(k); });
+    MCOLS = {order, off: (v.off || []).filter(k => MCOL[k])}; } } catch {}
+const saveCols = () => { try { localStorage.setItem("wp-msg-cols", JSON.stringify(MCOLS)); } catch {} LISTS.forEach(l => { l.draw(); l.drawCols(); }); };
+function msgTable(el, rows, o = {}) {
+  const cols = MCOLS.order.filter(k => !MCOLS.off.includes(k) && (k !== "pen" || o.pen));
+  el.classList.add("mt");
+  el.innerHTML = th(cols.map(k => MCOL[k][0])) +
+    (rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${cols.map(k => MCOL[k][1](r)).join("")}</tr>`).join("") ||
+     `<tr><td colspan="${cols.length}" class="muted">${esc(t(o.empty || "No data for the selected period."))}</td></tr>`);
   el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+}
+
+// ---------------- list pages: 25 / 50 / 100 rows ----------------
+// pager(el, reload): q(keep) gives limit/offset for the server (keep !== true starts again at page 1),
+// slice(rows, keep) pages a list that is already in the browser, render(total) draws the bar.
+const PAGE_SIZES = [25, 50, 100];
+let PAGE_SIZE = 25; try { const v = +localStorage.getItem("wp-page-size"); if (PAGE_SIZES.includes(v)) PAGE_SIZE = v; } catch {}
+function pager(el, reload) {
+  let page = 0;
+  const box = () => typeof el === "string" ? $(el) : el;
+  const go = p => { page = p; reload(true); };
+  const pg = {
+    q(keep) { if (keep !== true) page = 0; return {limit: PAGE_SIZE, offset: page * PAGE_SIZE}; },
+    slice(rows, keep) { if (keep !== true) page = 0; page = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
+      pg.render(rows.length); return rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE); },
+    render(total) {
+      const b = box(); if (!b) return;
+      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page > pages - 1 && total) return go(pages - 1);
+      if (total <= PAGE_SIZES[0]) { b.innerHTML = ""; return; }
+      const from = page * PAGE_SIZE + 1, to = Math.min(total, (page + 1) * PAGE_SIZE);
+      const nums = [...new Set([0, pages - 1, page - 2, page - 1, page, page + 1, page + 2])].filter(n => n >= 0 && n < pages).sort((a, c) => a - c);
+      let pgs = "", prev = -1;
+      for (const n of nums) { if (n - prev > 1) pgs += `<span class="gap">…</span>`; pgs += `<button type="button" data-p="${n}" class="${n === page ? "on" : ""}">${n + 1}</button>`; prev = n; }
+      b.innerHTML = `<span>${esc(t("Show"))}</span><span class="seg">${PAGE_SIZES.map(n => `<button type="button" data-s="${n}" class="${n === PAGE_SIZE ? "on" : ""}">${n}</button>`).join("")}</span>
+        <span>${esc(t("{a}–{b} of {n}", {a: nf(from), b: nf(to), n: nf(total)}))}</span>
+        <span class="pgs"><button type="button" data-p="${page - 1}" ${page ? "" : "disabled"} title="${esc(t("Previous"))}">‹</button>${pgs}<button type="button" data-p="${page + 1}" ${page < pages - 1 ? "" : "disabled"} title="${esc(t("Next"))}">›</button></span>`;
+      b.querySelectorAll("[data-s]").forEach(x => x.onclick = () => { PAGE_SIZE = +x.dataset.s; try { localStorage.setItem("wp-page-size", PAGE_SIZE); } catch {}; go(0); });
+      b.querySelectorAll("[data-p]").forEach(x => x.onclick = () => go(+x.dataset.p));
+    }
+  };
+  return pg;
+}
+const countTxt = (total, shown) => `(${nf(total)})`;
+
+// ---------------- message lists: filters (category, verdict, action, policy), columns, pages ----------------
+let FACETS = null, FACETS_KEY = "";
+async function loadFacets() {
+  const key = params();
+  if (FACETS && FACETS_KEY === key) return FACETS;
+  FACETS_KEY = key; FACETS = await api("facets").catch(() => null) || {verdict: [], action: [], policy: [], none: "~none~"};
+  return FACETS;
+}
+const LISTS = [];
+// msgList({bar, table, pg, count, fetch(filters), pen, empty, after(d)}): fetch gets category/verdict/action/policy + limit/offset
+function msgList(o) {
+  const L = {rows: []};
+  const bar = $(o.bar);
+  bar.innerHTML = `<div class="catpick" data-f="category"></div><div class="catpick" data-f="verdict"></div><div class="catpick" data-f="action"></div><div class="catpick" data-f="policy"></div>
+    <div class="dd ddsel box colsel"><button type="button" class="ddb"><span class="tx"></span><span class="car">▾</span></button><div class="ddm"></div></div>`;
+  const reload = () => L.load();
+  const none = k => k === "" ? "(none)" : k;
+  L.f = {
+    category: multiPick(bar.querySelector('[data-f=category]'), {items: CATS, text: t, swatch: c => CAT[c], all: "All categories", many: "{n} categories", onChange: reload}),
+    verdict: multiPick(bar.querySelector('[data-f=verdict]'), {items: [], text: x => t(none(x)), all: "All verdicts", many: "{n} verdicts", onChange: reload}),
+    action: multiPick(bar.querySelector('[data-f=action]'), {items: [], text: x => t(none(x)), all: "All actions", many: "{n} actions", onChange: reload}),
+    policy: multiPick(bar.querySelector('[data-f=policy]'), {items: [], text: x => t(none(x)), all: "All policies", many: "{n} policies", onChange: reload}),
+  };
+  const pg = pager(o.pg, keep => L.load(keep));
+  L.filters = () => { const F = FACETS || {none: "~none~"}, out = {category: L.f.category.value().join(",")};
+    ["verdict", "action", "policy"].forEach(k => { const v = L.f[k].value(); if (v.length) out[k] = v.map(x => x === "" ? F.none : x).join("|"); });
+    return out; };
+  L.load = async keep => {
+    if (keep !== true) { const F = await loadFacets(); ["verdict", "action", "policy"].forEach(k => L.f[k].setItems(["", ...(F[k] || [])])); }
+    const d = await o.fetch({...L.filters(), ...pg.q(keep)});
+    L.rows = d.rows || [];
+    if (o.count) $(o.count).textContent = countTxt(d.total || 0);
+    L.draw(); pg.render(d.total || 0);
+    if (o.after) o.after(d);
+    return d;
+  };
+  L.draw = () => msgTable($(o.table), L.rows, {pen: o.pen, empty: o.empty});
+  const cs = bar.querySelector(".colsel"), cm = cs.querySelector(".ddm");
+  cs.querySelector(".ddb").onclick = () => { closeMenus(cs); cs.classList.toggle("open"); };
+  L.drawCols = () => {
+    cs.querySelector(".tx").textContent = t("Columns");
+    const ord = MCOLS.order;
+    cm.innerHTML = ord.map((k, i) => `<div class="colrow"><label><input type="checkbox" data-k="${k}"${MCOLS.off.includes(k) ? "" : " checked"}>${esc(t(MCOL[k][0]))}${MCOL[k][2] ? ` <span class="muted" style="font-size:11.5px">${esc(t(MCOL[k][2]))}</span>` : ""}</label>
+      <button type="button" data-up="${i}" title="${esc(t("Move up"))}"${i ? "" : " disabled"}>↑</button><button type="button" data-dn="${i}" title="${esc(t("Move down"))}"${i < ord.length - 1 ? "" : " disabled"}>↓</button></div>`).join("") +
+      `<div class="colfoot"><button type="button" data-reset>${esc(t("Default columns"))}</button></div>`;
+    cm.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => {
+      const k = i.dataset.k, on = MCOLS.order.filter(x => !MCOLS.off.includes(x));
+      if (!i.checked && on.length <= 1) { i.checked = true; return; }   // at least one column
+      MCOLS.off = i.checked ? MCOLS.off.filter(x => x !== k) : [...MCOLS.off, k]; saveCols(); });
+    const mv = (i, d) => { const o2 = [...MCOLS.order]; [o2[i], o2[i + d]] = [o2[i + d], o2[i]]; MCOLS.order = o2; saveCols(); };
+    cm.querySelectorAll("[data-up]").forEach(b => b.onclick = () => mv(+b.dataset.up, -1));
+    cm.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => mv(+b.dataset.dn, 1));
+    cm.querySelector("[data-reset]").onclick = () => { MCOLS = JSON.parse(JSON.stringify(MCOL_DEF)); saveCols(); };
+  };
+  L.relabel = () => { Object.values(L.f).forEach(f => f.render()); L.drawCols(); L.draw(); };
+  L.drawCols();
+  LISTS.push(L);
+  return L;
 }
 
 function gotoSearch(filters) {
   show("search");
   const f = $("#sForm");
   f.reset();
-  sCat.set(filters.category ? [filters.category] : null);
+  sL.f.category.set(filters.category ? [filters.category] : null);
+  ["verdict", "action", "policy"].forEach(k => sL.f[k].set(null));
   Object.entries(filters).forEach(([k, v]) => { if (k !== "category" && f.elements[k]) f.elements[k].value = v; });
   loadSearch();
 }
 
-async function loadOverview() {
-  const [s, ts, inc, qa, qs] = await Promise.all([api("summary"), api("timeseries"), api("incidents"),
+// KPI tiles: shown above every Email Security subpage; the content of the subpage changes below them.
+const KPI_DEF = s => { const c = s.categories || {}; return [
+    ["Total messages", s.total, "--accent", {}],
+    ["Threats (malware + phishing)", (c["Malware"]||0) + (c["Phishing/BEC"]||0), "--c-malware", "threats"],
+    ["Malware", c["Malware"], "--c-malware", {category: "Malware"}],
+    ["Phishing/BEC", c["Phishing/BEC"], "--c-phish", {category: "Phishing/BEC"}],
+    ["Spam", c["Spam"], "--c-spam", {category: "Spam"}],
+    ["Policy", c["Policy"], "--c-policy", {category: "Policy"}],
+    ["Click-time clicks", s.clicks, "--c-phish", "clicks"],
+    ["Affected recipients", s.affected_recipients, "--c-other", "top"],
+  ]; };
+function renderKpis(s) {
+  const k = KPI_DEF(s);
+  $("#kpis").innerHTML = k.map(([l, v, col, f], i) => `<div class="card kpi${f === view ? " cur" : ""}" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f === "string") { show(f); loaders[f](); } else gotoSearch(f); });
+}
+async function loadKpis() { renderKpis(await api("summary")); }
+let recentL = null;
+const loadRecent = keep => recentL.load(keep);
+async function loadOverview(keep) {
+  if (keep === true) return loadRecent(true);
+  loadRecent();
+  const [s, ts, qa, qs] = await Promise.all([api("summary"), api("timeseries"),
     api("quarantine", {kind: "admin", summary: 1}), api("quarantine", {kind: "spam", summary: 1})]);
   renderQWidget(qa, qs);
   const banner = $("#banner");
@@ -1113,19 +1308,8 @@ async function loadOverview() {
   else banner.classList.add("hidden");
   if (s.agg) { banner.classList.remove("hidden");
     banner.innerHTML += (banner.innerHTML ? "<br>" : "") + esc(t(AGG_NOTE, {n: s.detail_days})); }
-  const c = s.categories, threats = (c["Malware"]||0) + (c["Phishing/BEC"]||0);
-  const k = [
-    ["Total messages", s.total, "--accent", {}],
-    ["Threats (malware + phishing)", threats, "--c-malware", "threats"],
-    ["Malware", c["Malware"], "--c-malware", {category: "Malware"}],
-    ["Phishing/BEC", c["Phishing/BEC"], "--c-phish", {category: "Phishing/BEC"}],
-    ["Spam", c["Spam"], "--c-spam", {category: "Spam"}],
-    ["Policy", c["Policy"], "--c-policy", {category: "Policy"}],
-    ["Click-time clicks", s.clicks, "--c-phish", "clicks"],
-    ["Affected recipients", s.affected_recipients, "--c-other", "top"],
-  ];
-  $("#kpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
-  $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f === "string") { show(f); loaders[f](); } else gotoSearch(f); });
+  const c = s.categories;
+  renderKpis(s);
 
   const days = [...new Set(ts.rows.map(r => r.day))];
   const ds = CATS.map(cat => ({ label: t(cat), backgroundColor: color(cat), stack: "s",
@@ -1142,9 +1326,6 @@ async function loadOverview() {
     options: { indexAxis: "y", maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: "#EEECE6" } }, y: { grid: { display: false } } },
       onClick: (e, el) => el.length && gotoSearch({category: pieCats[el[0].index]}) } });
   }
-  $("#recentInc").innerHTML = th(["Time", "Category", "Sender", "Recipient", "Subject", "Verdict"]) +
-    inc.rows.slice(0, 15).map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.verdict)}</tr>`).join("");
-  $("#recentInc").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
 
 function renderQWidget(qa, qs) {
@@ -1159,37 +1340,23 @@ function renderQWidget(qa, qs) {
   $("#ovQgo").onclick = () => { $("#qKind").value = "admin"; show("quarantine"); loadQuarantine(); };
 }
 
-async function loadThreats() {
-  const d = await api("incidents", { category: tCat.value().join(","), severity: $("#tSev").value });
-  bars($("#tSvc"), d.by_service);
-  bars($("#tMal"), d.malware, r => gotoSearch({q: r.k}));
-  $("#tCount").textContent = `(${nf(d.rows.length)}${d.rows.length === 500 ? t("+, showing 500") : ""})`;
-  $("#tTable").innerHTML = th(["Time", "Category", "Severity", "Verdict", "Action", "Sender", "Recipient", "Subject"]) +
-    d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td><td>${esc(r.severity)}</td>
-      ${tdx((r.verdict || "") + (r.malware_name ? " · " + r.malware_name : "") + (r.security_service ? " (" + r.security_service + ")" : ""))}${tdx(r.action)}${tdx(r.env_from)}${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}</tr>`).join("");
-  $("#tTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+let tL = null, sL = null, qL = null;
+const cPg = pager("#cPg", keep => loadClicks(keep)), aPg = pager("#aPg", keep => loadAuth(keep));
+const loadThreats = keep => tL.load(keep), loadSearch = keep => sL.load(keep), loadQuarantine = keep => qL.load(keep);
+function initLists() {
+  recentL = msgList({bar: "#recentBar", table: "#recentInc", pg: "#recentPg", count: "#recentCount", fetch: f => api("incidents", f)});
+  tL = msgList({bar: "#tBar", table: "#tTable", pg: "#tPg", count: "#tCount", fetch: f => api("incidents", {severity: $("#tSev").value, ...f}),
+    after: d => { bars($("#tSvc"), d.by_service || []); bars($("#tMal"), d.malware || [], r => gotoSearch({q: r.k})); }});
+  sL = msgList({bar: "#sBar", table: "#sTable", pg: "#sPg", count: "#sCount", fetch: f => api("messages", {...Object.fromEntries(new FormData($("#sForm"))), ...f})});
+  qL = msgList({bar: "#qBar", table: "#qTable", pg: "#qPg", count: "#qCount", pen: true, empty: "No quarantined messages in the selected period.",
+    fetch: f => api("quarantine", {kind: $("#qKind").value, q: $("#qText").value, ...f}), after: quarantineExtra});
 }
-
-async function loadSearch() {
-  const f = Object.fromEntries(new FormData($("#sForm")));
-  const d = await api("messages", f);
-  $("#sCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", showing {n}", {n: nf(d.rows.length)}) : ""})`;
-  msgTable($("#sTable"), d.rows);
-}
-
-async function loadQuarantine() {
-  const d = await api("quarantine", { kind: $("#qKind").value, q: $("#qText").value });
+function quarantineExtra(d) {
   const n = k => (d.categories.find(c => c.k === k) || {}).n || 0;
   const k = [["Total quarantined", d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
              ["Policy", n("Policy"), "--c-policy"], ["Spam", n("Spam"), "--c-spam"]];
   $("#qKpis").innerHTML = k.map(([l, v, col]) => `<div class="card kpi" style="border-top-color:${css(col)};cursor:default"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
   bars($("#qRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
-  $("#qCount").textContent = `(${nf(d.total)}${d.total > d.rows.length ? t(", showing {n}", {n: nf(d.rows.length)}) : ""})`;
-  $("#qTable").innerHTML = th(["Time", "Category", "Sender", "Recipient", "Subject", "Reason", "PEN ID"]) +
-    (d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}<td>${tag(r.category)}</td>${tdx(r.env_from)}
-      ${tdx(rcpt(r.env_to))}${tdx(r.subject, 1)}${tdx(r.reason || r.action || "", 1)}<td class="mono nw">${esc(r.pen_id || "")}</td></tr>`).join("") ||
-     `<tr><td colspan="7" class="muted">${t("No quarantined messages in the selected period.")}</td></tr>`);
-  $("#qTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
 }
 
 async function loadTop() {
@@ -1200,24 +1367,27 @@ async function loadTop() {
   bars($("#topCty"), d.countries);
 }
 
-async function loadClicks() {
-  const d = await api("clicks");
+async function loadClicks(keep) {
+  const d = await api("clicks", cPg.q(keep));
+  $("#cCount").textContent = countTxt(d.total || 0);
   bars($("#cUsers"), d.users, r => gotoSearch({recipient: r.k}));
   $("#cTable").innerHTML = th(["Click time", "User", "URL", "Risk", "IP", "Message subject"]) +
     d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}${tdx(r.recipient)}${tdx(r.url, 1)}
       <td class="${r.risk >= 7 ? "bad" : (r.risk >= 4 ? "warn" : "")}">${esc(r.risk)}</td><td class="nw">${esc(r.clicker_ip)}</td>${tdx(r.subject, 1)}</tr>`).join("") ||
     `<tr><td class="muted">${t("No clicks.")}</td></tr>`;
   $("#cTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+  cPg.render(d.total || 0);
 }
 
-async function loadAuth() {
-  const d = await api("auth");
+let AUTH = null;
+async function loadAuth(keep) {
+  const d = keep === true && AUTH ? AUTH : (AUTH = await api("auth"));
   const T = d.totals, pct = n => { const v = (T.total ? n / T.total * 100 : 0).toFixed(1); return LANG === "hr" ? v.replace(".", ",") + " %" : v + "%"; };
   $("#aKpis").innerHTML = [[t("Inbound messages"), nf(T.total)], ["SPF fail/softfail", pct(T.spf_fail)], ["DKIM fail", pct(T.dkim_fail)], ["DMARC fail", pct(T.dmarc_fail)]]
     .map(([l, v], i) => `<div class="card kpi" style="cursor:default;border-top-color:${css(i ? "--c-phish" : "--accent")}"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
   $("#aOwn").textContent = d.own_domains.length ? t("(own domains: {d})", {d: d.own_domains.join(", ")}) : "";
   $("#aTable").innerHTML = th(["Domain", "Messages", "SPF fail", "DKIM fail", "DMARC fail", "Threats", "Look-alike of"]) +
-    d.rows.map(r => `<tr class="click" data-d="${esc(r.domain)}">${tdx(r.domain, 1)}<td>${nf(r.total)}</td><td>${nf(r.spf_fail)}</td><td>${nf(r.dkim_fail)}</td><td>${nf(r.dmarc_fail)}</td>
+    aPg.slice(d.rows, keep).map(r => `<tr class="click" data-d="${esc(r.domain)}">${tdx(r.domain, 1)}<td>${nf(r.total)}</td><td>${nf(r.spf_fail)}</td><td>${nf(r.dkim_fail)}</td><td>${nf(r.dmarc_fail)}</td>
       <td>${nf(r.threats)}</td><td>${r.lookalike ? `<span class="bad">${esc(r.lookalike)}</span>` : ""}</td></tr>`).join("");
   $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoSearch({sender: "@" + tr.dataset.d}));
 }
@@ -1714,9 +1884,13 @@ $("#pvDelete").onclick = async () => {
   pvRender(r, true); loadPrivacy();
 };
 
+const ESC_KPI_VIEWS = ["overview", "threats", "clicks", "auth", "search", "quarantine", "top"];
+const KPI_TARGETS = KPI_DEF({}).map(x => x[3]);
 const loaders = { overview: loadOverview, threats: loadThreats, search: loadSearch, quarantine: loadQuarantine, top: loadTop, clicks: loadClicks, auth: loadAuth, status: loadStatus,
                   report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy,
                   organization: loadOrganization, setup: loadSetup };
+// subpages other than the overview load the KPI tiles too (not when only the page of a list changes)
+ESC_KPI_VIEWS.filter(v => v !== "overview").forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { if (a[0] !== true) loadKpis().catch(() => {}); return f(...a); }; });
 function show(v) {
   view = v;
   if (typeof setupBar === "function" && $("#setupBar")) setTimeout(setupBar);
@@ -1724,15 +1898,50 @@ function show(v) {
   document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
   if (v !== "overview") $("#banner").classList.add("hidden");
+  $("#kpis").classList.toggle("hidden", !ESC_KPI_VIEWS.includes(v));
+  $("#kpis").querySelectorAll(".kpi").forEach((el, i) => el.classList.toggle("cur", el.dataset.i !== undefined && KPI_TARGETS[i] === v));
   const noPeriod = ["report", "tenants", "mail", "retention", "privacy"].includes(v);
   ["#days", "#dir"].forEach(x => $(x).classList.toggle("hidden", noPeriod));
   $("#dom").classList.toggle("hidden", noPeriod || +($("#dom").dataset.n || 0) < 2);
   try { localStorage.setItem("esc-view", v); } catch {}
 }
 document.querySelectorAll("header button[data-v]").forEach(b => b.onclick = () => { closeMenus(); show(b.dataset.v); loaders[b.dataset.v](); });
-const closeMenus = (except) => document.querySelectorAll("header .dd.open").forEach(d => { if (d !== except) d.classList.remove("open"); });
+const closeMenus = (except) => document.querySelectorAll(".dd.open").forEach(d => { if (d !== except) d.classList.remove("open"); });
 document.querySelectorAll("header .ddb").forEach(b => b.onclick = e => { const d = b.parentElement; closeMenus(d); d.classList.toggle("open"); });
-document.addEventListener("click", e => { if (!e.target.closest("header .dd")) closeMenus(); });
+document.addEventListener("click", e => { if (e.target.isConnected && !e.target.closest(".dd")) closeMenus(); });  // a redrawn menu keeps open
+// A <select> shown as the same menu as Threats / Messages. The select stays in the page (hidden) and keeps
+// its value, options and onchange, so the rest of the code does not change. box: bordered button (toolbars).
+function ddSelect(sel, box) {
+  if (!sel || sel.dataset.dd) return;
+  sel.dataset.dd = "1";
+  const wrap = document.createElement("div");
+  wrap.className = "dd ddsel" + (box ? " box" : ""); wrap.setAttribute("data-dyn", "");
+  wrap.innerHTML = `<button type="button" class="ddb"><span class="tx"></span><span class="car">▾</span></button><div class="ddm"></div>`;
+  sel.after(wrap); sel.style.display = "none";
+  const btn = wrap.querySelector(".ddb"), menu = wrap.querySelector(".ddm");
+  const sync = () => {
+    wrap.classList.toggle("hidden", sel.classList.contains("hidden"));
+    wrap.classList.toggle("part", sel.selectedIndex > 0);
+    const o = sel.options[sel.selectedIndex];
+    btn.querySelector(".tx").textContent = o ? o.text : "";
+    btn.title = sel.title || "";
+    menu.innerHTML = [...sel.options].map((x, i) => `<button type="button" class="ddo${i === sel.selectedIndex ? " on" : ""}" data-i="${i}"${x.disabled ? " disabled" : ""}>${esc(x.text)}</button>`).join("");
+  };
+  btn.onclick = () => { closeMenus(wrap); wrap.classList.toggle("open"); };
+  menu.onclick = e => { const b = e.target.closest("button[data-i]"); if (!b) return;
+    const changed = sel.selectedIndex !== +b.dataset.i; sel.selectedIndex = +b.dataset.i; closeMenus(); sync();
+    if (changed) sel.dispatchEvent(new Event("change")); };
+  // value set from code, options rebuilt, translated or hidden: redraw
+  const P = HTMLSelectElement.prototype;
+  for (const k of ["value", "selectedIndex"]) { const d = Object.getOwnPropertyDescriptor(P, k);
+    Object.defineProperty(sel, k, { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); sync(); } }); }
+  new MutationObserver(sync).observe(sel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "title", "disabled"] });
+  sync();
+  return wrap;
+}
+window.ddSelect = ddSelect;
+["#tenant", "#dom", "#days", "#dir"].forEach(s => ddSelect($(s)));
+["#tSev", "#qKind"].forEach(s => ddSelect($(s), true));
 ["#days", "#dir", "#dom"].forEach(s => $(s).onchange = () => loaders[view]());
 $("#tSev").onchange = loadThreats;
 $("#qKind").onchange = loadQuarantine; $("#qGo").onclick = loadQuarantine; $("#qText").onkeydown = e => { if (e.key === "Enter") loadQuarantine(); };
@@ -1786,8 +1995,8 @@ function multiPick(el, o) {
 const catPicker = (el, onChange) => multiPick(el, {items: CATS, text: t, swatch: c => CAT[c], all: "All categories", many: "{n} categories", onChange});
 document.addEventListener("click", e => { document.querySelectorAll(".catpick.open").forEach(x => { if (!x.contains(e.target)) x.classList.remove("open"); }); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".catpick.open").forEach(x => x.classList.remove("open")); });
-const tCat = catPicker($("#tCat"), loadThreats), sCat = catPicker($("#sCat"));
-function relabelCats() { tCat.render(); sCat.render(); }
+initLists();
+function relabelCats() { LISTS.forEach(l => l.relabel()); }
 $("#lang").onchange = () => {
   LANG = $("#lang").value === "hr" ? "hr" : "en"; try { localStorage.setItem("esc-lang", LANG); } catch {}
   applyLang(); relabelCats(); fillSelects();
