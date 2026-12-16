@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- SES import filter: type 8031 (File Detection, e.g. `CUSTOM_APPLICATION_BEHAVIORS` policy hits) without a threat is
+  now dropped at any severity. On a real tenant this was about 90 % of the events that passed the filter. File
+  detections with a threat are kept. `ses_prune.py` removes the same events from existing databases
+  (dry run by default, `--apply` deletes and runs `VACUUM`). `SES_EVENT_FILTER=0` still stores everything.
+
 ## [1.0.2] – 2026-12-07
 
 ### Added
