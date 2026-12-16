@@ -43,6 +43,42 @@ class SesApi:
     def one(self, sql, args=()):
         return self.con.execute(sql, args).fetchone()[0]
 
+    NONE = "~none~"   # filter value for "empty"
+
+    def multi_sql(self, where, args, fields):
+        """Multi-value filters from the lists: ?param=a|b|~none~ for each (param, column, cast)."""
+        for k, col, cast in fields:
+            v = self.p(k)
+            if v is None:
+                continue
+            vals = list(dict.fromkeys(v.split("|")))[:200]
+            named, parts = [], []
+            for x in vals:
+                if x and x != self.NONE:
+                    try:
+                        named.append(cast(x))
+                    except ValueError:
+                        pass
+            if named:
+                parts.append(f"{col} IN ({','.join('?' * len(named))})")
+                args.extend(named)
+            if self.NONE in vals:
+                parts.append(f"COALESCE(CAST({col} AS TEXT),'')=''")
+            if parts:
+                where.append("(" + " OR ".join(parts) + ")")
+
+    EVENT_FILTERS = [("types", "type_id", int), ("features", "feature_name", str), ("devices", "device_name", str),
+                     ("users", "user_name", str), ("sevs", "severity_id", int)]
+
+    def facets(self):
+        """Values for the Symantec Endpoint list filters (events of the selected period)."""
+        vals = lambda col: [r[0] for r in self.con.execute(  # noqa: E731
+            f"SELECT DISTINCT {col} FROM ses_event WHERE ts>=? AND {col} IS NOT NULL AND {col}!='' ORDER BY 1 LIMIT 1000", (self.since,))]
+        types = self.rows("""SELECT type_id, MAX(type_name) type_name FROM ses_event WHERE ts>=? AND type_id IS NOT NULL
+                             GROUP BY type_id ORDER BY type_id""", (self.since,))
+        return {"types": types, "features": vals("feature_name"), "devices": vals("device_name"),
+                "users": vals("user_name"), "none": self.NONE}
+
     def page(self, default=500):
         """limit/offset of a list page (the console asks for 25, 50 or 100 rows)."""
         try:
@@ -112,6 +148,7 @@ class SesApi:
             if self.p(k):
                 where.append(f"{col}=?")
                 args.append(int(self.p(k)))
+        self.multi_sql(where, args, self.EVENT_FILTERS)
         for k, col in (("device", "device_name"), ("user", "user_name"), ("feature", "feature_name")):
             if self.p(k):
                 where.append(f"{col} LIKE ?")
@@ -123,8 +160,8 @@ class SesApi:
             like = f"%{text}%"
             args += [like, like, like, like, like, text.lower(), like, like]
         w = " AND ".join(where)
-        rows = self.rows(f"""SELECT uuid, ts, type_id, type_name, severity_id, feature_name, device_name, user_name,
-                                    threat_name, file_name, file_path, disposition_id, message
+        rows = self.rows(f"""SELECT uuid, ts, type_id, type_name, severity_id, feature_name, device_name, device_ip, user_name,
+                                    threat_name, file_name, file_path, file_sha2, disposition_id, message
                              FROM ses_event WHERE {w} ORDER BY ts DESC LIMIT ? OFFSET ?""", args + list(self.page()))
         return {"rows": rows, "total": self.one(f"SELECT COUNT(*) FROM ses_event WHERE {w}", args)}
 
@@ -145,6 +182,7 @@ class SesApi:
         elif st != "all":
             where.append("created>=?")
             args.append(self.since)
+        self.multi_sql(where, args, [("sevs", "severity_id", int), ("prios", "priority_id", int), ("states", "state_id", int)])
         rows = self.rows(f"""SELECT uid, ref, created, modified, state_id, severity_id, priority_id, type, summary,
                                     conclusion, resolution, device_names FROM ses_incident
                              WHERE {' AND '.join(where)} ORDER BY COALESCE(modified, created) DESC LIMIT ? OFFSET ?""", args + list(self.page()))
@@ -187,7 +225,8 @@ class SesApi:
 
 ROUTES = {"/api/ses/summary": "summary", "/api/ses/timeseries": "timeseries", "/api/ses/top": "top",
           "/api/ses/events": "events", "/api/ses/event": "event", "/api/ses/incidents": "incidents",
-          "/api/ses/incident": "incident", "/api/ses/devices": "devices", "/api/ses/status": "status"}
+          "/api/ses/incident": "incident", "/api/ses/devices": "devices", "/api/ses/status": "status",
+          "/api/ses/facets": "facets"}
 EMPTY = {"rows": [], "events": 0, "devices": 0, "total": 0, "severity": {}, "config": {"configured": False}, "no_tenant": True}
 
 

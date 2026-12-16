@@ -53,6 +53,13 @@ Object.assign(HR, {
   "Settings": "Postavke",
   "clients, API, sending": "klijenti, API, slanje",
   "soon": "uskoro",
+  "All types": "Sve vrste", "{n} types": "{n} vrsta", "All features": "Sve značajke", "{n} features": "{n} značajki",
+  "{n} devices": "{n} uređaja", "All users": "Svi korisnici", "{n} users": "{n} korisnika", "{n} severities": "{n} težina",
+  "All priorities": "Svi prioriteti", "{n} priorities": "{n} prioriteta", "All operating systems": "Svi operacijski sustavi",
+  "{n} operating systems": "{n} operacijskih sustava", "All statuses": "Svi statusi", "{n} statuses": "{n} statusa",
+  "Online and offline": "Online i offline", "{n} states": "{n} stanja", "All agent versions": "Sve verzije agenta",
+  "{n} agent versions": "{n} verzija agenta", "Online": "Online", "Offline": "Offline", "Resolution": "Rješenje",
+  "File path": "Putanja datoteke", "Type ID": "ID vrste", "Status": "Status", "Agent": "Agent",
   "not connected": "nije spojeno",
   "last: {x}": "zadnje: {x}",
   "{n} min ago": "prije {n} min",
@@ -428,17 +435,17 @@ const SECTIONS = {
       <div class="card"><h2>${t("Event types")}</h2><div class="scroll" style="max-height:300px"><table id="sTypes"></table></div></div></div>
     <div class="grid two"><div class="card"><h2>${t("Devices with most events (minor+)")}</h2><div id="sTopDev"></div></div>
       <div class="card"><h2>${t("Users with most events (minor+)")}</h2><div id="sTopUsr"></div></div></div>
-    <div class="card"><h2>${t("Latest incidents")} <span class="muted" id="sIncCount"></span></h2><div class="scroll"><table id="sInc"></table></div><div class="pager" id="sIncPg"></div></div>`,
+    <div class="card"><h2>${t("Latest incidents")} <span class="muted" id="sIncCount"></span></h2><div class="lbar" id="sIncBar"></div><div class="scroll"><table id="sInc"></table></div><div class="pager" id="sIncPg"></div></div>`,
   "ses-events": () => `<div class="card toolbar"><input id="eQ" placeholder="${esc(t("Search (device, user, threat, file, SHA-256)"))}">
       <select id="eSev"><option value="">${t("All severities")}</option><option value="3">${t("Minor and above")}</option><option value="4">${t("Major and above")}</option><option value="5">${t("Critical and above")}</option></select>
       <button class="btn" id="eGo">${t("Search")}</button><span class="count" id="eCount"></span></div>
-    <div class="card"><div class="scroll"><table id="eTable"></table></div><div class="pager" id="ePg"></div></div>`,
+    <div class="card"><div class="lbar" id="eBar"></div><div class="scroll"><table id="eTable"></table></div><div class="pager" id="ePg"></div></div>`,
   "ses-incidents": () => `<div class="card toolbar"><select id="iState"><option value="open">${t("Open")}</option><option value="period">${t("Created in period")}</option><option value="all">${t("All")}</option></select>
       <span class="count" id="iCount"></span></div><div id="iNote"></div>
-    <div class="card"><div class="scroll"><table id="iTable"></table></div><div class="pager" id="iPg"></div></div>`,
+    <div class="card"><div class="lbar" id="iBar"></div><div class="scroll"><table id="iTable"></table></div><div class="pager" id="iPg"></div></div>`,
   "ses-devices": () => `<div class="card toolbar"><select id="dF"><option value="all">${t("All devices")}</option><option value="offline">${t("Offline only")}</option>
       <option value="outdated">${t("Outdated agent")}</option><option value="risk">${t("At risk")}</option></select><div class="catpick" id="dGrp"></div><span class="muted" id="dNewest"></span><span class="count" id="dCount"></span></div>
-    <div class="card"><div class="scroll"><table id="dTable"></table></div><div class="pager" id="dPg"></div></div>`,
+    <div class="card"><div class="lbar" id="dBar"></div><div class="scroll"><table id="dTable"></table></div><div class="pager" id="dPg"></div></div>`,
   "ses-settings": () => sesSettingsHtml(),
   clients: () => clientsHtml(),
   noesc: () => `<div class="card"><h2>${esc(t("The client has no Email Security tenant."))}</h2><p class="muted">${esc(t("Add one in Settings › Email Security tenants."))}</p>
@@ -456,6 +463,7 @@ function buildSections() {
   $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
   ["#eSev", "#iState", "#dF"].forEach(x => ddSelect($(x), true));
+  buildSesBars();
   { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
     if (prev) { DGRP.setItems(DROWS_GROUPS()); DGRP.set(DROWS_GROUPS().filter(prev.has)); } }
 }
@@ -467,18 +475,69 @@ const sesMissing = (el, s) => {
   else b.classList.add("hidden");
   b.querySelectorAll("[data-go2]").forEach(x => x.onclick = () => goto("ses-settings"));
 };
-const evTable = (el, rows) => {
-  $(el).innerHTML = th(["Time", "Severity", "Type", "Device", "User", "Threat / file", "Feature"]) +
-    rows.map(r => `<tr class="click" data-u="${esc(r.uuid)}">${tdt(r.ts)}<td>${sevTag(r.severity_id)}</td>${tdx(typeName(r))}${tdx(r.device_name)}${tdx(r.user_name)}
-      ${tdx(r.threat_name || r.file_name || r.message || "", 1)}${tdx(r.feature_name)}</tr>`).join("");
-  $(el).querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openSesEvent(tr.dataset.u));
+// ---------------- Symantec Endpoint lists: columns (shown / order) and filters, like the Email Security lists ----------------
+const ECOL = {
+  time: ["Time", r => tdt(r.ts)], severity: ["Severity", r => `<td>${sevTag(r.severity_id)}</td>`], type: ["Type", r => tdx(typeName(r))],
+  device: ["Device", r => tdx(r.device_name)], user: ["User", r => tdx(r.user_name)],
+  threat: ["Threat / file", r => tdx(r.threat_name || r.file_name || r.message || "", 1)], feature: ["Feature", r => tdx(r.feature_name)],
+  ip: ["IP", r => `<td class="nw">${esc(r.device_ip || "")}</td>`], path: ["File path", r => tdx(r.file_path || "", 1)],
+  sha: ["SHA-256", r => `<td class="mono trunc" title="${esc(r.file_sha2 || "")}">${esc(r.file_sha2 || "")}</td>`],
+  message: ["Message", r => tdx(r.message || "", 1)], typeid: ["Type ID", r => `<td>${esc(r.type_id ?? "")}</td>`],
 };
-const incTable = (el, rows) => {
-  $(el).innerHTML = th(["Ref", "Created", "Modified", "State", "Severity", "Priority", "Summary", "Devices"]) +
-    rows.map(r => `<tr class="click" data-u="${esc(r.uid)}"><td>${esc(r.ref ?? "")}</td>${tdt(r.created)}${tdt(r.modified)}<td>${esc(STATE[r.state_id] || r.state_id || "")}</td>
-      <td>${sevTag(r.severity_id)}</td><td>${esc(PRIO[r.priority_id] || r.priority_id || "")}</td>${tdx(r.summary || r.type || "", 1)}${tdx((r.device_names || []).join(", "))}</tr>`).join("");
-  $(el).querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openSesIncident(tr.dataset.u));
+const ICOL = {
+  ref: ["Ref", r => `<td>${esc(r.ref ?? "")}</td>`], created: ["Created", r => tdt(r.created)], modified: ["Modified", r => tdt(r.modified)],
+  state: ["State", r => `<td>${esc(t(STATE[r.state_id] || String(r.state_id ?? "")))}</td>`], severity: ["Severity", r => `<td>${sevTag(r.severity_id)}</td>`],
+  priority: ["Priority", r => `<td>${esc(t(PRIO[r.priority_id] || String(r.priority_id ?? "")))}</td>`], summary: ["Summary", r => tdx(r.summary || r.type || "", 1)],
+  devices: ["Devices", r => tdx((r.device_names || []).join(", "))], type: ["Type", r => tdx(r.type || "")],
+  conclusion: ["Conclusion", r => tdx(r.conclusion || "", 1)], resolution: ["Resolution", r => tdx(r.resolution || "")],
 };
+const DCOL = {
+  name: ["Name", r => tdx(r.name)], os: ["OS", r => tdx(osTxt(r))], group: ["Group", r => tdx(r.grp)],
+  status: ["Status", r => `<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>`],
+  online: ["Online", r => `<td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${esc(onlineTxt(r))}</td>`],
+  agent: ["Agent", r => `<td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>`], last: ["Last seen", r => tdt(r.last_seen)],
+  events: ["Events (minor+)", r => `<td>${nf(r.events)}</td>`], ip: ["IP", r => `<td class="nw">${esc(r.ip || "")}</td>`],
+  domain: ["Domain", r => tdx(r.domain || "")], user: ["User", r => tdx(r.user_name || "")],
+};
+const osTxt = r => [r.os, r.os_ver].filter(Boolean).join(" ");
+const onlineTxt = r => r.online === 1 ? t("yes") : r.online === 0 ? t("no") : "";
+const ECOLS = colConfig("wp-ses-event-cols", ECOL, {order: Object.keys(ECOL), off: ["ip", "path", "sha", "message", "typeid"]});
+const ICOLS = colConfig("wp-ses-incident-cols", ICOL, {order: Object.keys(ICOL), off: ["type", "conclusion", "resolution"]});
+const DCOLS = colConfig("wp-ses-device-cols", DCOL, {order: Object.keys(DCOL), off: ["ip", "domain", "user"]});
+const evTable = (el, rows) => colTable($(el), rows, ECOLS, {row: r => `class="click" data-u="${esc(r.uuid)}"`, click: tr => openSesEvent(tr.dataset.u)});
+const incTable = (el, rows) => colTable($(el), rows, ICOLS, {row: r => `class="click" data-u="${esc(r.uid)}"`, click: tr => openSesIncident(tr.dataset.u)});
+const SEV_IDS = {critical: [5, 6], major: [4], minor: [3], info: [0, 1, 2]};
+// sesBar(el, [[key, all, many, text]]): filter pickers; params() gives key=a|b for the server ("" -> ~none~)
+function sesBar(el, defs, onChange) {
+  const box = $(el); if (!box) return null;
+  box.innerHTML = defs.map(([k]) => `<div class="catpick" data-f="${k}"></div>`).join("");
+  const f = {};
+  defs.forEach(([k, all, many, text]) => f[k] = multiPick(box.querySelector(`[data-f="${k}"]`), {items: [], text: x => x === "" ? t("(none)") : text ? text(x) : x, all, many, onChange}));
+  return {f, box,
+    params: () => Object.fromEntries(defs.map(([k]) => [k, f[k].value()]).filter(([, v]) => v.length)
+      .map(([k, v]) => [k, (k === "sevs" ? v.flatMap(x => SEV_IDS[x] || []) : v).map(x => x === "" ? "~none~" : x).join("|")]))};
+}
+let SES_FACETS = null, SES_FACETS_KEY = "";
+async function sesFacets() {
+  const key = params({s: SES_T(), c: CUR || ""});
+  if (!SES_FACETS || SES_FACETS_KEY !== key) { SES_FACETS_KEY = key; SES_FACETS = await sesApi("facets").catch(() => null) || {types: [], features: [], devices: [], users: []}; }
+  return SES_FACETS;
+}
+let EBAR = null, IBAR = null, DBAR = null;
+const TYPE_TXT = {};
+function buildSesBars() {
+  EBAR = sesBar("#eBar", [["types", "All types", "{n} types", x => TYPE_TXT[x] || TYPES[x] || `type ${x}`], ["features", "All features", "{n} features"],
+    ["devices", "All devices", "{n} devices"], ["users", "All users", "{n} users"]], () => loadSesEvents());
+  IBAR = sesBar("#iBar", [["sevs", "All severities", "{n} severities", x => t(SEVTXT[x])], ["prios", "All priorities", "{n} priorities", x => t(PRIO[x] || x)]], () => loadSesIncidents());
+  IBAR.f.sevs.setItems(["critical", "major", "minor", "info"]); IBAR.f.prios.setItems(["3", "2", "1"]);
+  DBAR = sesBar("#dBar", [["os", "All operating systems", "{n} operating systems"], ["status", "All statuses", "{n} statuses"],
+    ["online", "Online and offline", "{n} states", x => ({"1": t("Online"), "0": t("Offline")}[x] || x)], ["agent", "All agent versions", "{n} agent versions"]], () => renderSesDevices());
+  [["#eBar", ECOLS], ["#iBar", ICOLS], ["#dBar", DCOLS], ["#sIncBar", ICOLS]].forEach(([el, C]) => { if ($(el)) colPicker($(el), C); });
+}
+ECOLS.subs.push(() => { if ($("#eTable")) evTable("#eTable", SES_ROWS.e); });
+ICOLS.subs.push(() => { if ($("#iTable")) incTable("#iTable", SES_ROWS.i); if ($("#sInc")) incTable("#sInc", SES_ROWS.s); });
+DCOLS.subs.push(() => { if ($("#dTable")) renderSesDevices(true); });
+const SES_ROWS = {e: [], i: [], s: []};
 function drawer(title, dl, raw) {
   const d = $("#drawer");
   d.innerHTML = `<p style="text-align:right;margin:0"><button class="linkbtn" id="drClose">✕</button></p><h2 style="margin-top:0">${esc(title)}</h2>
@@ -633,7 +692,8 @@ const sIncPg = pager("#sIncPg", keep => loadSesOvInc(keep)), ePg = pager("#ePg",
 async function loadSesOvInc(keep) {
   const inc = await sesApi("incidents", {state: "open", ...sIncPg.q(keep)});
   $("#sIncCount").textContent = countTxt(inc.total || 0);
-  incTable("#sInc", inc.rows || []);
+  SES_ROWS.s = inc.rows || [];
+  incTable("#sInc", SES_ROWS.s);
   sIncPg.render(inc.total || 0);
 }
 async function loadSesOverview(keep) {
@@ -662,13 +722,19 @@ async function loadSesOverview(keep) {
   loadSesProgress().catch(() => {});
 }
 async function loadSesEvents(keep) {
-  const d = await sesApi("events", {q: $("#eQ").value.trim(), sev: $("#eSev").value, ...ePg.q(keep)});
+  if (keep !== true && EBAR) { const F = await sesFacets();
+    (F.types || []).forEach(x => { if (x.type_name) TYPE_TXT[x.type_id] = x.type_name; });
+    EBAR.f.types.setItems((F.types || []).map(x => String(x.type_id))); EBAR.f.features.setItems(F.features || []);
+    EBAR.f.devices.setItems(["", ...(F.devices || [])]); EBAR.f.users.setItems(["", ...(F.users || [])]); }
+  const d = await sesApi("events", {q: $("#eQ").value.trim(), sev: $("#eSev").value, ...(EBAR ? EBAR.params() : {}), ...ePg.q(keep)});
+  SES_ROWS.e = d.rows || [];
   $("#eCount").textContent = t("{n} events", {n: nf(d.total)});
   evTable("#eTable", d.rows || []);
   ePg.render(d.total || 0);
 }
 async function loadSesIncidents(keep) {
-  const d = await sesApi("incidents", {state: $("#iState").value, ...iPg.q(keep)});
+  const d = await sesApi("incidents", {state: $("#iState").value, ...(IBAR ? IBAR.params() : {}), ...iPg.q(keep)});
+  SES_ROWS.i = d.rows || [];
   $("#iCount").textContent = nf(d.total || 0);
   $("#iNote").innerHTML = d.incidents_status === "no_licence" ? `<div class="banner">${esc(t("Incidents not available: the application has no permission or the client has no SES Complete licence."))}</div>` : "";
   incTable("#iTable", d.rows || []);
@@ -680,18 +746,19 @@ async function loadSesDevices() {
   const d = await sesApi("devices", {f: $("#dF").value});
   DROWS = d.rows || [];
   DGRP.setItems(DROWS_GROUPS());
+  if (DBAR) { const u = f => [...new Set(DROWS.map(f))].sort((a, b) => a.localeCompare(b));
+    DBAR.f.os.setItems(u(osTxt)); DBAR.f.status.setItems(u(r => r.status || "")); DBAR.f.agent.setItems(u(r => r.agent_ver || "").reverse());
+    DBAR.f.online.setItems(u(r => r.online == null ? "" : String(r.online)).reverse()); }
   $("#dNewest").textContent = d.newest_agent ? t("Newest agent version: {v}", {v: d.newest_agent}) : "";
   renderSesDevices();
 }
 function renderSesDevices(keep) {
-  // device groups are filtered here: the device list of one tenant is small and comes in one piece
-  const rows = DROWS.filter(r => DGRP.has(r.grp || ""));
+  // devices are filtered here (group, OS, status, online, agent): the device list of one tenant is small and comes in one piece
+  const F = DBAR ? DBAR.f : null, ok = (k, v) => !F || F[k].has(v);
+  const rows = DROWS.filter(r => DGRP.has(r.grp || "") && ok("os", osTxt(r)) && ok("status", r.status || "") && ok("online", r.online == null ? "" : String(r.online)) && ok("agent", r.agent_ver || ""));
   const shown = dPg.slice(rows, keep);
   $("#dCount").textContent = rows.length === DROWS.length ? nf(rows.length) : `${nf(rows.length)} / ${nf(DROWS.length)}`;
-  $("#dTable").innerHTML = th(["Name", "OS", "Group", "Status", "Online", "Agent", "Last seen", "Events (minor+)"]) +
-    shown.map(r => `<tr>${tdx(r.name)}${tdx([r.os, r.os_ver].filter(Boolean).join(" "))}${tdx(r.grp)}<td class="${r.status && !/^(SECURE|OK)$/i.test(r.status) ? "bad" : ""}">${esc(r.status || "")}</td>
-      <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
-      <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
+  colTable($("#dTable"), shown, DCOLS);
 }
 Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
                         "ses-devices": loadSesDevices});
