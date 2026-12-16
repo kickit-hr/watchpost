@@ -386,9 +386,14 @@ def report_logo(logo_src):
     b = branding.get()
     C["primary"] = b["primary"]
     name = branding.display_name(b)
-    if logo_src:
-        return f'<img src="{_e(logo_src)}" alt="{_e(name)}" height="40" style="display:block;border:0;height:40px;width:auto">'
-    return f'<span style="font:700 22px {FONT};color:{C["primary"]};letter-spacing:.5px">{_e(name)}</span>'
+    text = f'<span style="font:700 22px/1 {FONT};color:{C["primary"]};letter-spacing:.5px;white-space:nowrap">{_e(name)}</span>'
+    if not logo_src:
+        return text
+    # Logo with the name beside it, as in the console sidebar (table layout for e-mail clients).
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>'
+            f'<td style="vertical-align:middle"><img src="{_e(logo_src)}" alt="" height="40" '
+            f'style="display:block;border:0;height:40px;width:auto;max-width:160px"></td>'
+            f'<td style="vertical-align:middle;padding-left:12px">{text}</td></tr></table>')
 
 
 def render_html(d, client_name="", logo_src=None, lang="en"):
