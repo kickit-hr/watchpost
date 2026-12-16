@@ -238,6 +238,9 @@ Object.assign(HR, {
   "Add one in Settings › Email Security tenants.": "Dodajte ga u Postavke › Email Security tenanti.",
   "Add Email Security tenant": "Dodaj Email Security tenant",
   "Add SES tenant": "Dodaj SES tenant",
+  "The client has no Symantec Endpoint tenant.": "Klijent nema Symantec Endpoint tenant.",
+  "Add one in Settings › Symantec Endpoint tenants.": "Dodajte ga u Postavke › Symantec Endpoint tenanti.",
+  "Add Symantec Endpoint tenant": "Dodaj Symantec Endpoint tenant",
   "{n} tenants": "{n} tenanta",
   "Client “{n}”": "Klijent „{n}”",
   "All tenants of the client": "Svi tenanti klijenta",
@@ -297,6 +300,7 @@ const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
 const SES_T = () => ($("#sesTen") && $("#sesTen").value) || "";
+const hasSes = () => sesOfClient().length > 0;
 const hasEsc = () => !!TEN() && escOfClient().some(x => x.id === TEN());
 window.fillClientSelect = (sel, val) => { sel.innerHTML = CLIENTS.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`).join("");
   sel.value = CLIENTS.some(c => c.id === val) ? val : (CUR || (CLIENTS[0] || {}).id || ""); };
@@ -443,6 +447,8 @@ const SECTIONS = {
   clients: () => clientsHtml(),
   noesc: () => `<div class="card"><h2>${esc(t("The client has no Email Security tenant."))}</h2><p class="muted">${esc(t("Add one in Settings › Email Security tenants."))}</p>
     <button class="btn" id="noescAdd">${esc(t("Add Email Security tenant"))}</button></div>`,
+  noses: () => `<div class="card"><h2>${esc(t("The client has no Symantec Endpoint tenant."))}</h2><p class="muted">${esc(t("Add one in Settings › Symantec Endpoint tenants."))}</p>
+    <button class="btn" id="nosesAdd">${esc(t("Add Symantec Endpoint tenant"))}</button></div>`,
 };
 function buildSections() {
   for (const [v, f] of Object.entries(SECTIONS)) {
@@ -454,6 +460,7 @@ function buildSections() {
   $("#eGo").onclick = loadSesEvents; $("#eQ").onkeydown = e => { if (e.key === "Enter") loadSesEvents(); };
   bindSesForm(); bindClientForm();
   $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
+  $("#nosesAdd").onclick = async () => { show("ses-settings"); await loadSesSettings(); newSesTenant(CUR); };
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
   ["#eSev", "#iState", "#dF"].forEach(x => ddSelect($(x), true));
   { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
@@ -693,7 +700,7 @@ function renderSesDevices(keep) {
       <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
       <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
 }
-Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
+Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, noses: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
                         "ses-devices": loadSesDevices});
 ["ses-events", "ses-incidents", "ses-devices"].forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { if (a[0] !== true) loadSesKpis().catch(() => {}); return f(...a); }; });
 
@@ -891,19 +898,24 @@ async function loadClientsView() {
 const _show = show;
 show = v => {
   const noEsc = (ESC_VIEWS.includes(v) || v === "report") && !hasEsc();
+  const noSes = SES_KPI_VIEWS.includes(v) && !hasSes();
   _show(v);
   PF = PF_OF(v);
+  $("#v-noses").classList.add("hidden");
   if (noEsc) { $("#v-" + v).classList.add("hidden"); $("#v-noesc").classList.remove("hidden"); }
+  if (noSes) { $("#v-" + v).classList.add("hidden"); $("#v-noses").classList.remove("hidden"); }
   const esc_ = PF === "esc" && !noEsc && v !== "report";   // the report form has its own period and domains
   $("#dir").classList.toggle("hidden", !esc_);
   if (!esc_) $("#dom").classList.add("hidden");
-  $("#days").classList.toggle("hidden", !PERIOD_VIEWS.includes(v) || noEsc);
+  $("#days").classList.toggle("hidden", !PERIOD_VIEWS.includes(v) || noEsc || noSes);
   $("#kpis").classList.toggle("hidden", !ESC_VIEWS.includes(v) || noEsc);
-  $("#sKpis").classList.toggle("hidden", !SES_KPI_VIEWS.includes(v));
+  $("#sKpis").classList.toggle("hidden", !SES_KPI_VIEWS.includes(v) || noSes);
   updateCtrl(); renderNav(); renderSide();
 };
 // ESC loaders are skipped when the client has no ESC tenant (the server would otherwise return another client's first tenant)
 [...ESC_VIEWS, "report"].forEach(v => { const f = loaders[v]; if (f) loaders[v] = (...a) => hasEsc() ? f(...a) : undefined; });
+// the same for Symantec Endpoint subpages when the client has no SES tenant
+SES_KPI_VIEWS.forEach(v => { const f = loaders[v]; if (f) loaders[v] = (...a) => hasSes() ? f(...a) : undefined; });
 const _ltl = loadTenantsList;
 loadTenantsList = async keep => { const d = await _ltl(keep); applyClientFilter(); return d; };
 const _langChange = $("#lang").onchange;

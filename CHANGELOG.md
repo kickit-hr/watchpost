@@ -3,6 +3,13 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Symantec Endpoint pages (Overview, Threats, Devices) for a client without a Symantec Endpoint tenant show
+  "The client has no Symantec Endpoint tenant" with an *Add Symantec Endpoint tenant* button, as Email Security
+  already did, instead of empty statistics.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed
