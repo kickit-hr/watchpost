@@ -23,7 +23,7 @@ for how long, and which tools help you meet the GDPR. It is technical documentat
 | Outgoing mail | report recipients, sender address, SMTP user | e-mail addresses |
 
 Watchpost does not collect message bodies or attachment contents. Low-level SES telemetry (process, file, registry and
-network activity without a threat) is dropped on import (see `ses_db.py`, `SES_EVENT_FILTER`).
+network activity and file-detection policy hits without a threat) is dropped on import (see `ses_db.py`, `SES_EVENT_FILTER`).
 
 ## Where it is stored
 

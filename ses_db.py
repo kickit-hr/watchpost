@@ -131,17 +131,25 @@ def ts_of(v):
 # Overview and weekly reports do not need EDR telemetry (process, file, registry, network activity)
 # or routine reputation checks. On a real tenant this was about 99.8% of all events.
 # An event is dropped only if severity is Info/Warning (<= 2) AND there is no threat; anything with a threat or Minor+ is kept.
+# Exception: type 8031 (File Detection, e.g. CUSTOM_APPLICATION_BEHAVIORS policy hits) without a threat is dropped
+# at any severity. On a real tenant this was about 90% of the remaining events; 8031 with a threat is kept.
 # SES_EVENT_FILTER=0 disables the filter (stores everything).
 NOISE_TYPES = frozenset(range(8000, 8020)) | {5, 42}   # 8000-8019 activity/EDR telemetry, 5 FILE_REPUTATION, 42 URL_REPUTATION
 NOISE_FEATURES = frozenset({"DETECTION_RESPONSE"})
+NOISE_ANY_SEVERITY_TYPES = frozenset({8031})            # File Detection without a threat
 FILTER_ON = os.environ.get("SES_EVENT_FILTER", "1") != "0"
-NOISE_SQL = ("(type_id BETWEEN 8000 AND 8019 OR type_id IN (5, 42) OR feature_name = 'DETECTION_RESPONSE') "
-             "AND COALESCE(severity_id, 0) <= 2 AND threat_name IS NULL")
+_NO_THREAT_SQL = "COALESCE(threat_name, '') IN ('', '[]')"
+NOISE_SQL = (f"(((type_id BETWEEN 8000 AND 8019 OR type_id IN (5, 42) OR feature_name = 'DETECTION_RESPONSE') "
+             f"AND COALESCE(severity_id, 0) <= 2) OR type_id = 8031) AND {_NO_THREAT_SQL}")
 
 
 def is_noise(row):
+    if row.get("threat_name") not in (None, "", "[]"):
+        return False
+    if row.get("type_id") in NOISE_ANY_SEVERITY_TYPES:
+        return True
     return ((row.get("type_id") in NOISE_TYPES or row.get("feature_name") in NOISE_FEATURES)
-            and (row.get("severity_id") or 0) <= 2 and not row.get("threat_name"))
+            and (row.get("severity_id") or 0) <= 2)
 
 
 # ---------------- import ----------------
