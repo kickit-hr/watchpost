@@ -3,13 +3,28 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.3] – 2026-12-16
+
+### Added
+- Lists show 25, 50 or 100 rows with page navigation: Email Security (latest incidents, incidents, message search,
+  quarantine, clicks, authentication) and Symantec Endpoint (latest incidents, events, incidents, devices).
+  The server returns `total` and accepts `limit`/`offset` for these lists.
+- Message lists (latest incidents, incidents, message search, quarantine) have the same columns – time, sender,
+  recipient, subject, category, verdict, action, policy – and filters for category, verdict, action and policy.
+  Columns can be shown, hidden and reordered (one setting for all these lists, kept in the browser).
+- New endpoint `/api/facets` (verdict, action and policy values for the filters); index `ix_incident_ref`.
 
 ### Changed
+- The KPI tiles stay above every Email Security and Symantec Endpoint subpage; the content below changes.
+- Period, domain, direction, tenant and list filters are menus like Threats / Messages instead of native drop-downs.
+- Symantec Endpoint menu: Events and Incidents under Threats, Settings as a drop-down; pages opened from it keep the menu.
 - SES import filter: type 8031 (File Detection, e.g. `CUSTOM_APPLICATION_BEHAVIORS` policy hits) without a threat is
   now dropped at any severity. On a real tenant this was about 90 % of the events that passed the filter. File
   detections with a threat are kept. `ses_prune.py` removes the same events from existing databases
   (dry run by default, `--apply` deletes and runs `VACUUM`). `SES_EVENT_FILTER=0` still stores everything.
+
+### Fixed
+- Reports in the Email Security menu no longer replaces the menu with a single Reports button.
 
 ## [1.0.2] – 2026-12-07
 

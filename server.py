@@ -84,6 +84,31 @@ class Api:
             where.append(f"{col} IN ({','.join('?' * len(cats))})")
             args.extend(cats)
 
+    NONE = "~none~"   # filter value for "no verdict / action / policy"
+
+    def facet_sql(self, where, args, cols):
+        """verdict / action / policy filters: values separated by |, NONE = empty. True when one is set."""
+        used = False
+        for k in ("verdict", "action", "policy"):
+            v = self.p(k)
+            if v is None:
+                continue
+            vals = list(dict.fromkeys(v.split("|")))[:50]
+            named = [x for x in vals if x and x != self.NONE]
+            parts = []
+            if named:
+                parts.append(f"{cols[k]} IN ({','.join('?' * len(named))})")
+                args.extend(named)
+            if self.NONE in vals:
+                parts.append(f"COALESCE({cols[k]},'')=''")
+            if parts:
+                where.append("(" + " OR ".join(parts) + ")")
+                used = True
+        return used
+
+    INC_FACETS = {"verdict": "i.verdict", "action": "i.action", "policy": "i.security_service"}
+    MSG_FACETS = {"verdict": "i.verdict", "action": "COALESCE(m.action, i.action)", "policy": "i.security_service"}
+
     def dom_sql(self, alias="m"):
         """Messages of a domain: outbound from it or inbound to it."""
         if not self.dom:
@@ -104,6 +129,23 @@ class Api:
 
     def rows(self, sql, args=()):
         return [dict(r) for r in self.con.execute(sql, args).fetchall()]
+
+    def page(self, default=500):
+        """limit/offset of a list page (the console asks for 25, 50 or 100 rows)."""
+        try:
+            limit = max(1, min(int(self.p("limit", default)), 1000))
+            offset = max(0, int(self.p("offset", 0)))
+        except ValueError:
+            limit, offset = default, 0
+        return limit, offset
+
+    # One incident per message for the message lists (a quarantine incident first), so every list
+    # shows the same columns: time, sender, recipient, subject, category, verdict, action, policy.
+    MSG_INC = ("LEFT JOIN incident i ON i.id=(SELECT i2.id FROM incident i2 WHERE i2.x_msg_ref=m.x_msg_ref "
+               "ORDER BY lower(COALESCE(i2.action,'')) LIKE '%quarantin%' DESC, i2.id LIMIT 1)")
+    MSG_COLS = ("m.x_msg_ref, m.ts, m.is_outbound, m.env_from, m.env_to, m.subject, m.category, "
+                "COALESCE(m.action, i.action) action, i.verdict, i.malware_name, i.security_service, i.reason, i.severity, "
+                "m.sender_ip, m.country")
 
     # ---------- endpoints ----------
     def agg_dir(self):
@@ -163,18 +205,18 @@ class Api:
         if q:
             where.append("(m.env_from LIKE ? OR m.env_to LIKE ? OR m.subject LIKE ?)")
             args += [f"%{q}%"] * 3
+        self.cat_sql("m.category", where, args)
+        joined = self.facet_sql(where, args, self.MSG_FACETS)
         sql_where = " AND ".join(where) + self.dir_sql()
-        base = f"FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id WHERE {sql_where}"
+        base = f"FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC if joined else ''} WHERE {sql_where}"
         total = self.con.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
         cats = self.rows(f"SELECT m.category k, COUNT(*) n {base} GROUP BY m.category ORDER BY n DESC", args)
         if self.p("summary"):
             return {"total": total, "categories": cats, "rows": [], "recipients": []}
-        rows = self.rows(f"""SELECT m.x_msg_ref, m.ts, m.is_outbound, m.env_from, m.env_to, m.subject, m.category, m.action,
-                   {pen} pen_id,
-                   (SELECT COALESCE(i.security_service,'') || CASE WHEN i.verdict IS NOT NULL THEN ' / ' || i.verdict ELSE '' END
-                      || CASE WHEN i.malware_name IS NOT NULL THEN ' (' || i.malware_name || ')' ELSE '' END
-                    FROM incident i WHERE i.x_msg_ref=m.x_msg_ref ORDER BY lower(i.action) LIKE '%quarantin%' DESC LIMIT 1) reason
-                 {base} ORDER BY m.ts DESC LIMIT 500""", args)
+        limit, offset = self.page()
+        rows = self.rows(f"""SELECT {self.MSG_COLS}, {pen} pen_id
+                 FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC} WHERE {sql_where}
+                 ORDER BY m.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
         recips = Counter()
         for r in self.con.execute(f"SELECT m.env_to {base}", args):
             for x in json.loads(r[0] or "[]"):
@@ -197,17 +239,16 @@ class Api:
                           WHERE name_or_url LIKE ? OR sha256 LIKE ? OR md5 LIKE ?))""")
             args += [f"%{q}%"] * 8
         self.cat_sql("m.category", where, args)
+        joined = self.facet_sql(where, args, self.MSG_FACETS)
         domain = self.p("domain")
         if domain:
             where.append("m.env_from LIKE ?")
             args.append(f"%@{domain}")
         sql_where = " AND ".join(where) + self.dir_sql()
-        limit = min(int(self.p("limit", 200)), 1000)
-        offset = int(self.p("offset", 0))
-        total = self.con.execute(f"SELECT COUNT(*) FROM message m WHERE {sql_where}", args).fetchone()[0]
-        rows = self.rows(f"""SELECT m.x_msg_ref, m.ts, m.is_outbound, m.env_from, m.env_to, m.subject,
-                                m.sender_ip, m.country, m.category, m.action, m.spf, m.dkim, m.dmarc
-                             FROM message m WHERE {sql_where} ORDER BY m.ts DESC LIMIT ? OFFSET ?""",
+        limit, offset = self.page(200)
+        total = self.con.execute(f"SELECT COUNT(*) FROM message m {self.MSG_INC if joined else ''} WHERE {sql_where}", args).fetchone()[0]
+        rows = self.rows(f"""SELECT {self.MSG_COLS}, m.spf, m.dkim, m.dmarc
+                             FROM message m {self.MSG_INC} WHERE {sql_where} ORDER BY m.ts DESC LIMIT ? OFFSET ?""",
                          args + [limit, offset])
         return {"total": total, "rows": rows}
 
@@ -231,16 +272,19 @@ class Api:
         if sev:
             where.append("i.severity=?")
             args.append(sev)
-        rows = self.rows(f"""SELECT i.*, m.env_from, m.env_to, m.subject FROM incident i
-                             LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref
-                             WHERE {' AND '.join(where)}{self.dir_sql()} ORDER BY i.ts DESC LIMIT 500""", args)
+        self.facet_sql(where, args, self.INC_FACETS)
+        limit, offset = self.page()
+        frm = f"FROM incident i LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref WHERE {' AND '.join(where)}{self.dir_sql()}"
+        total = self.con.execute(f"SELECT COUNT(*) {frm}", args).fetchone()[0]
+        rows = self.rows(f"""SELECT i.*, m.is_outbound, m.env_from, m.env_to, m.subject, m.sender_ip, m.country {frm}
+                             ORDER BY i.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
         by_service = self.rows(f"""SELECT security_service k, COUNT(*) n FROM incident i
                                    LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref
                                    WHERE {' AND '.join(where)}{self.dir_sql()} GROUP BY 1 ORDER BY 2 DESC""", args)
         malware = self.rows(f"""SELECT i.malware_name k, COUNT(*) n FROM incident i LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref
                                 WHERE i.ts>=? AND i.malware_name IS NOT NULL{self.dir_sql()} GROUP BY 1 ORDER BY 2 DESC LIMIT 10""",
                             (self.since,))
-        return {"rows": rows, "by_service": by_service, "malware": malware}
+        return {"rows": rows, "total": total, "by_service": by_service, "malware": malware}
 
     def top(self):
         threat = "m.category NOT IN ('Clean') AND m.is_outbound=0" + self.dom_sql()
@@ -264,12 +308,14 @@ class Api:
         }
 
     def clicks(self):
+        limit, offset = self.page()
+        total = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE c.ts>=?{self.click_dom()}", (self.since,)).fetchone()[0]
         rows = self.rows("""SELECT c.*, m.subject, m.env_from, m.category FROM click_event c
-                            LEFT JOIN message m ON m.x_msg_ref=c.x_msg_ref WHERE c.ts>=?""" + self.click_dom() + """ ORDER BY c.ts DESC LIMIT 500""",
-                         (self.since,))
+                            LEFT JOIN message m ON m.x_msg_ref=c.x_msg_ref WHERE c.ts>=?""" + self.click_dom() + """ ORDER BY c.ts DESC LIMIT ? OFFSET ?""",
+                         (self.since, limit, offset))
         users = self.rows(f"""SELECT recipient k, COUNT(*) n, MAX(risk) risk FROM click_event c WHERE ts>=?{self.click_dom()}
                              GROUP BY 1 ORDER BY 2 DESC LIMIT 10""", (self.since,))
-        return {"rows": rows, "users": users}
+        return {"rows": rows, "total": total, "users": users}
 
     def auth(self):
         rows = self.rows(f"""SELECT env_from, spf, dkim, dmarc, category FROM message m
@@ -295,7 +341,16 @@ class Api:
         out = [a for a in agg.values() if a["spf_fail"] or a["dkim_fail"] or a["dmarc_fail"] or a["lookalike"]]
         out.sort(key=lambda a: (a["lookalike"] is None, -(a["dmarc_fail"] + a["spf_fail"])))
         totals = {k: sum(a[k] for a in agg.values()) for k in ("total", "spf_fail", "dkim_fail", "dmarc_fail")}
-        return {"rows": out[:100], "totals": totals, "own_domains": own}
+        return {"rows": out[:1000], "totals": totals, "own_domains": own}
+
+    def facets(self):
+        """Values for the verdict / action / policy filters of the message lists (selected period)."""
+        one = lambda sql: [r[0] for r in self.con.execute(sql, (self.since,)) if r[0]]
+        actions = set(one("SELECT DISTINCT action FROM incident WHERE ts>=?")) | set(one("SELECT DISTINCT action FROM message WHERE ts>=?"))
+        return {"verdict": sorted(one("SELECT DISTINCT verdict FROM incident WHERE ts>=?"), key=str.lower),
+                "action": sorted(actions, key=str.lower),
+                "policy": sorted(one("SELECT DISTINCT security_service FROM incident WHERE ts>=?"), key=str.lower),
+                "none": self.NONE}
 
     def domains(self):
         """Domains from the logs (last 90 days): inbound = recipient domains, outbound = sender domains."""
@@ -324,7 +379,7 @@ class Api:
 ROUTES = {"/api/summary": "summary", "/api/timeseries": "timeseries", "/api/messages": "messages",
           "/api/message": "message", "/api/incidents": "incidents", "/api/top": "top", "/api/clicks": "clicks",
           "/api/auth": "auth", "/api/status": "status",
-          "/api/domains": "domains", "/api/quarantine": "quarantine"}
+          "/api/domains": "domains", "/api/quarantine": "quarantine", "/api/facets": "facets"}
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
         ".pdf": "application/pdf"}
