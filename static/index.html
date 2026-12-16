@@ -1160,18 +1160,62 @@ const MCOL = {
 };
 const MCOL_DEF = {order: ["time", "sender", "recipient", "subject", "category", "verdict", "action", "policy", "pen", "direction", "severity", "ip", "country"],
                   off: ["direction", "severity", "ip", "country"]};
-let MCOLS = MCOL_DEF;
-try { const v = JSON.parse(localStorage.getItem("wp-msg-cols") || "null");
-  if (v && Array.isArray(v.order)) { const order = v.order.filter(k => MCOL[k]); Object.keys(MCOL).forEach(k => { if (!order.includes(k)) order.push(k); });
-    MCOLS = {order, off: (v.off || []).filter(k => MCOL[k])}; } } catch {}
-const saveCols = () => { try { localStorage.setItem("wp-msg-cols", JSON.stringify(MCOLS)); } catch {} LISTS.forEach(l => { l.draw(); l.drawCols(); }); };
-function msgTable(el, rows, o = {}) {
-  const cols = MCOLS.order.filter(k => !MCOLS.off.includes(k) && (k !== "pen" || o.pen));
+// ---------------- columns: which are shown and in what order (kept in the browser per kind of list) ----------------
+// colConfig(key, defs, def): defs = {key: [label, cell(row) -> "<td>", note]}, def = {order, off}.
+// colPicker(host, C) adds the "Columns" menu; colTable(el, rows, C, o) draws the table with the chosen columns.
+function colConfig(key, defs, def) {
+  const C = {defs, subs: []};
+  const fill = (order, off) => { order = order.filter(k => defs[k]); Object.keys(defs).forEach(k => { if (!order.includes(k)) order.push(k); });
+    C.order = order; C.off = off.filter(k => defs[k]); };
+  let v = null; try { v = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
+  if (v && Array.isArray(v.order)) fill(v.order, v.off || []); else fill([...def.order], [...def.off]);
+  C.save = () => { try { localStorage.setItem(key, JSON.stringify({order: C.order, off: C.off})); } catch {} C.subs = C.subs.filter(f => f() !== false); };
+  C.reset = () => { fill([...def.order], [...def.off]); C.save(); };
+  C.cols = skip => C.order.filter(k => !C.off.includes(k) && !(skip && skip(k)));
+  return C;
+}
+function colPicker(host, C) {
+  const cs = document.createElement("div");
+  cs.className = "dd ddsel box colsel"; cs.setAttribute("data-dyn", "");
+  cs.innerHTML = `<button type="button" class="ddb"><span class="tx"></span><span class="car">▾</span></button><div class="ddm"></div>`;
+  host.appendChild(cs);
+  const cm = cs.querySelector(".ddm");
+  cs.querySelector(".ddb").onclick = () => { closeMenus(cs); cs.classList.toggle("open"); };
+  const draw = () => {
+    if (!cs.isConnected && draw.done) return false;   // the section was rebuilt: forget this menu
+    draw.done = true;
+    cs.querySelector(".tx").textContent = t("Columns");
+    const ord = C.order, D = C.defs;
+    cm.innerHTML = ord.map((k, i) => `<div class="colrow"><label><input type="checkbox" data-k="${k}"${C.off.includes(k) ? "" : " checked"}>${esc(t(D[k][0]))}${D[k][2] ? ` <span class="muted" style="font-size:11.5px">${esc(t(D[k][2]))}</span>` : ""}</label>
+      <button type="button" data-up="${i}" title="${esc(t("Move up"))}"${i ? "" : " disabled"}>↑</button><button type="button" data-dn="${i}" title="${esc(t("Move down"))}"${i < ord.length - 1 ? "" : " disabled"}>↓</button></div>`).join("") +
+      `<div class="colfoot"><button type="button" data-reset>${esc(t("Default columns"))}</button></div>`;
+    cm.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => {
+      const k = i.dataset.k;
+      if (!i.checked && C.cols().length <= 1) { i.checked = true; return; }   // at least one column
+      C.off = i.checked ? C.off.filter(x => x !== k) : [...C.off, k]; C.save(); });
+    const mv = (i, d) => { const o2 = [...C.order]; [o2[i], o2[i + d]] = [o2[i + d], o2[i]]; C.order = o2; C.save(); };
+    cm.querySelectorAll("[data-up]").forEach(b => b.onclick = () => mv(+b.dataset.up, -1));
+    cm.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => mv(+b.dataset.dn, 1));
+    cm.querySelector("[data-reset]").onclick = () => C.reset();
+  };
+  draw(); C.subs.push(draw);
+  return cs;
+}
+// o: {skip(key), row(r) -> attributes of <tr>, click(tr), empty}
+function colTable(el, rows, C, o = {}) {
+  if (!el) return;
+  const cols = C.cols(o.skip);
   el.classList.add("mt");
-  el.innerHTML = th(cols.map(k => MCOL[k][0])) +
-    (rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${cols.map(k => MCOL[k][1](r)).join("")}</tr>`).join("") ||
+  el.innerHTML = th(cols.map(k => C.defs[k][0])) +
+    (rows.map(r => `<tr ${o.row ? o.row(r) : ""}>${cols.map(k => C.defs[k][1](r)).join("")}</tr>`).join("") ||
      `<tr><td colspan="${cols.length}" class="muted">${esc(t(o.empty || "No data for the selected period."))}</td></tr>`);
-  el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openMsg(tr.dataset.ref));
+  if (o.click) el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => o.click(tr));
+}
+window.colConfig = colConfig; window.colPicker = colPicker; window.colTable = colTable;
+const MCOLS = colConfig("wp-msg-cols", MCOL, MCOL_DEF);
+function msgTable(el, rows, o = {}) {
+  colTable(el, rows, MCOLS, {skip: k => k === "pen" && !o.pen, empty: o.empty,
+    row: r => `class="click" data-ref="${esc(r.x_msg_ref)}"`, click: tr => openMsg(tr.dataset.ref)});
 }
 
 // ---------------- list pages: 25 / 50 / 100 rows ----------------
@@ -1221,7 +1265,7 @@ function msgList(o) {
   const L = {rows: []};
   const bar = $(o.bar);
   bar.innerHTML = `<div class="catpick" data-f="category"></div><div class="catpick" data-f="verdict"></div><div class="catpick" data-f="action"></div><div class="catpick" data-f="policy"></div>
-    <div class="dd ddsel box colsel"><button type="button" class="ddb"><span class="tx"></span><span class="car">▾</span></button><div class="ddm"></div></div>`;
+`;
   const reload = () => L.load();
   const none = k => k === "" ? "(none)" : k;
   L.f = {
@@ -1244,25 +1288,9 @@ function msgList(o) {
     return d;
   };
   L.draw = () => msgTable($(o.table), L.rows, {pen: o.pen, empty: o.empty});
-  const cs = bar.querySelector(".colsel"), cm = cs.querySelector(".ddm");
-  cs.querySelector(".ddb").onclick = () => { closeMenus(cs); cs.classList.toggle("open"); };
-  L.drawCols = () => {
-    cs.querySelector(".tx").textContent = t("Columns");
-    const ord = MCOLS.order;
-    cm.innerHTML = ord.map((k, i) => `<div class="colrow"><label><input type="checkbox" data-k="${k}"${MCOLS.off.includes(k) ? "" : " checked"}>${esc(t(MCOL[k][0]))}${MCOL[k][2] ? ` <span class="muted" style="font-size:11.5px">${esc(t(MCOL[k][2]))}</span>` : ""}</label>
-      <button type="button" data-up="${i}" title="${esc(t("Move up"))}"${i ? "" : " disabled"}>↑</button><button type="button" data-dn="${i}" title="${esc(t("Move down"))}"${i < ord.length - 1 ? "" : " disabled"}>↓</button></div>`).join("") +
-      `<div class="colfoot"><button type="button" data-reset>${esc(t("Default columns"))}</button></div>`;
-    cm.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => {
-      const k = i.dataset.k, on = MCOLS.order.filter(x => !MCOLS.off.includes(x));
-      if (!i.checked && on.length <= 1) { i.checked = true; return; }   // at least one column
-      MCOLS.off = i.checked ? MCOLS.off.filter(x => x !== k) : [...MCOLS.off, k]; saveCols(); });
-    const mv = (i, d) => { const o2 = [...MCOLS.order]; [o2[i], o2[i + d]] = [o2[i + d], o2[i]]; MCOLS.order = o2; saveCols(); };
-    cm.querySelectorAll("[data-up]").forEach(b => b.onclick = () => mv(+b.dataset.up, -1));
-    cm.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => mv(+b.dataset.dn, 1));
-    cm.querySelector("[data-reset]").onclick = () => { MCOLS = JSON.parse(JSON.stringify(MCOL_DEF)); saveCols(); };
-  };
-  L.relabel = () => { Object.values(L.f).forEach(f => f.render()); L.drawCols(); L.draw(); };
-  L.drawCols();
+  colPicker(bar, MCOLS);
+  MCOLS.subs.push(() => { L.draw(); });
+  L.relabel = () => { Object.values(L.f).forEach(f => f.render()); MCOLS.save(); };
   LISTS.push(L);
   return L;
 }

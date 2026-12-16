@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Symantec Endpoint lists get the same tools as the Email Security lists: filters (events: type, feature, device, user;
+  incidents: severity, priority; devices: operating system, status, online, agent version) and a Columns menu to show,
+  hide and reorder columns (one setting per kind of list: events, incidents, devices). New endpoint `/api/ses/facets`;
+  `/api/ses/events` and `/api/ses/incidents` accept the filters as `a|b` lists.
+- Optional event columns: IP, file path, SHA-256, message, type ID; incident: type, conclusion, resolution; device: IP, domain, user.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed
