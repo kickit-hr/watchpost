@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+- INSTALL.md has an *Upgrade* section (backup, new version, pull, start, rollback); UPGRADE.md adds the install
+  folder, the `latest` tag, when to refresh `compose.yaml` and the optional `ses_prune.py` clean-up for 1.0.3/1.0.4.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed
