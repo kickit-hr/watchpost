@@ -930,4 +930,30 @@ window.bootApp = async () => {
   await _ltl(); await loadClients(); applyClientFilter(); await refreshSes(); await loadDomFilter().catch(() => {});
 };
 setInterval(() => { loadClients().then(() => loadTenantsList(TEN())).then(refreshSes); }, 60000);
+
+// auto-refresh: the data of the open page reloads every 60 s, the list page, filters and scroll position stay.
+// Skipped while the tab is hidden, a detail drawer or menu is open, or a field has focus; settings pages
+// (forms) are not reloaded. A tab that comes back after more than 60 s refreshes at once.
+const AUTO_VIEWS = [...ESC_VIEWS, "home", "status", "ses-overview", "ses-events", "ses-incidents", "ses-devices"];
+const AUTO_MS = 60000;
+let autoAt = Date.now(), autoBusy = false;
+const autoBlocked = () => {
+  if (document.hidden || autoBusy || !AUTO_VIEWS.includes(view) || !loaders[view]) return true;
+  if (document.querySelector("#drawer.open, .dd.open")) return true;
+  const a = document.activeElement;
+  return !!(a && a.matches && a.matches("input, textarea, select, [contenteditable]") && a.closest("main"));
+};
+async function autoRefresh() {
+  if (autoBlocked()) return;
+  autoBusy = true; window.WP_AUTO = true;
+  const y = window.scrollY;
+  try { await loaders[view](); } catch {} finally {
+    window.WP_AUTO = false; autoBusy = false; autoAt = Date.now();
+    if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
+  }
+}
+setInterval(() => { if (Date.now() - autoAt >= AUTO_MS) autoRefresh(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - autoAt >= AUTO_MS) autoRefresh(); });
+// a manual load (menu, filter, client) restarts the 60 s count
+["click", "change", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (!autoBusy) autoAt = Date.now(); }, true));
 })();

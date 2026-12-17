@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The console refreshes the data of the open page every 60 seconds (overview, lists, devices, status), so the
+  browser's refresh is not needed. The list page, filters and scroll position stay. No refresh while the tab is
+  hidden, a detail panel or menu is open or a field has focus, and settings pages (forms) are not reloaded.
+  A tab that comes back after more than 60 seconds refreshes at once; a manual load restarts the count.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed

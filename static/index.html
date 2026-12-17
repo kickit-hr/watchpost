@@ -1184,8 +1184,8 @@ function pager(el, reload) {
   const box = () => typeof el === "string" ? $(el) : el;
   const go = p => { page = p; reload(true); };
   const pg = {
-    q(keep) { if (keep !== true) page = 0; return {limit: PAGE_SIZE, offset: page * PAGE_SIZE}; },
-    slice(rows, keep) { if (keep !== true) page = 0; page = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
+    q(keep) { if (keep !== true && !window.WP_AUTO) page = 0; return {limit: PAGE_SIZE, offset: page * PAGE_SIZE}; },
+    slice(rows, keep) { if (keep !== true && !window.WP_AUTO) page = 0; page = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
       pg.render(rows.length); return rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE); },
     render(total) {
       const b = box(); if (!b) return;
