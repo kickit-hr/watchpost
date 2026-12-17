@@ -3,6 +3,33 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] – 2026-12-17
+
+### Breaking
+- **The console requires a login.** After the upgrade the web log shows a one-time setup token for creating the first
+  admin (`docker compose logs web`). `WATCHPOST_AUTH=off` keeps the old behaviour without a login (not recommended).
+  See [docs/UPGRADE.md](docs/UPGRADE.md#upgrading-to-11-login).
+- The optional `auth` profile (oauth2-proxy) is removed, and the `X-Forwarded-Email` header is no longer trusted for
+  the audit log (anyone reaching the port could set it).
+
+### Added
+- Users and permissions per client: admin (everything), **full** on a client (tenants, credentials, collection,
+  schedules, retention per tenant, privacy requests, deleting tenants and the client, users of that client) and
+  **read** (views data and reports), optionally **pseudonymised** (addresses and user names masked, subjects hidden,
+  raw events left out, text search off). Settings › Users; user menu with Change password and Sign out.
+- Local accounts with scrypt password hashes, a password change at the first login, lockout after 5 failed logins,
+  limits per client address, sessions that end after 8 h without activity or 24 h after login.
+- Every API request is checked on the server against the user's clients; lists show only allowed clients, and a
+  response without an authorisation check is refused (default deny). Tests in `tests/` run in CI.
+- `manage.py`: `create-admin`, `reset-password`, `unlock`, `list-users` for recovery.
+- Audit log: user name and client address on every entry; logins, logouts, user and permission changes, password
+  changes and refused requests. Users with full access see the audit log of their clients.
+- Optional `tls` compose profile: Traefik with a Let's Encrypt certificate (DNS-01 through acme-dns by default) that
+  renews itself; Secure cookie behind HTTPS (`WATCHPOST_COOKIE_SECURE`), `WATCHPOST_TRUSTED_PROXIES`.
+- `/healthz` for the container health check.
+- Users have a kind (own staff / client staff) and an authentication source, prepared for client access and
+  Entra ID sign-in later.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed

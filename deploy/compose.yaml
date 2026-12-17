@@ -2,11 +2,12 @@
 #
 #   1. cp .env.example .env   and adjust it
 #   2. docker compose up -d
-#   3. open http://<server>:8765 and finish setup in the console (tenants, mail, reports)
+#   3. docker compose logs web   shows a one-time setup token; open http://<server>:8765 and create the first admin
 #
-# The console has NO login in this version: expose the port only to the admin network (VLAN / firewall),
-# or start the optional Entra ID / OIDC login in front of it:  docker compose --profile auth up -d
-# Build from source instead of pulling the image:  docker compose -f compose.yaml -f compose.build.yaml up -d --build
+# The console requires a login (users and permissions per client). Keep it on an internal network or VPN.
+# Optional HTTPS with a Let's Encrypt certificate that renews itself:  docker compose --profile tls up -d
+# (see docs/INSTALL.md, "HTTPS"). Build from source instead of pulling the image:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
 name: watchpost
 
 x-watchpost: &watchpost
@@ -29,10 +30,15 @@ services:
     environment:
       <<: *env
       WATCHPOST_SCHEDULER: "0"            # the worker runs collection and schedules
+      WATCHPOST_AUTH: ${WATCHPOST_AUTH:-on}                         # off = no login (not recommended)
+      WATCHPOST_SESSION_IDLE_HOURS: ${WATCHPOST_SESSION_IDLE_HOURS:-8}
+      WATCHPOST_SESSION_MAX_HOURS: ${WATCHPOST_SESSION_MAX_HOURS:-24}
+      WATCHPOST_COOKIE_SECURE: ${WATCHPOST_COOKIE_SECURE:-auto}     # auto = Secure cookie behind HTTPS
+      WATCHPOST_TRUSTED_PROXIES: ${WATCHPOST_TRUSTED_PROXIES:-}     # proxy addresses whose X-Forwarded-For is used
     ports:
       - "${WATCHPOST_BIND:-0.0.0.0}:${WATCHPOST_PORT:-8765}:8765"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/', timeout=5)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=5)"]
       interval: 60s
       timeout: 10s
       start_period: 20s
@@ -46,30 +52,51 @@ services:
       <<: *env
       WATCHPOST_COLLECT_EVERY: "1"        # automatic collection on; frequency per tenant in the console
 
-  auth:
-    # Optional login in front of the console (oauth2-proxy, Entra ID or any OIDC provider).
-    # Start with:  docker compose --profile auth up -d   and set WATCHPOST_BIND=127.0.0.1 in .env,
-    # so the console is reachable only through this proxy. Put HTTPS (reverse proxy) in front of it.
-    profiles: [auth]
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+  tls:
+    # Optional HTTPS in front of the console (Traefik). The certificate comes from Let's Encrypt and renews itself.
+    # The console is internal, so the domain is proven by DNS (DNS-01), by default through acme-dns: on the first
+    # start the log shows a CNAME to create once for _acme-challenge.<domain>. Start with:
+    #   docker compose --profile tls up -d     (set WATCHPOST_TLS_DOMAIN, WATCHPOST_TLS_EMAIL and add the domain
+    #   to WATCHPOST_PUBLIC_HOST in .env; set WATCHPOST_BIND=127.0.0.1 so the console is reachable only through HTTPS)
+    profiles: [tls]
+    image: traefik:v3.7
     restart: unless-stopped
     depends_on: [web]
     environment:
-      OAUTH2_PROXY_PROVIDER: oidc
-      OAUTH2_PROXY_OIDC_ISSUER_URL: ${AUTH_ISSUER_URL:-}
-      OAUTH2_PROXY_CLIENT_ID: ${AUTH_CLIENT_ID:-}
-      OAUTH2_PROXY_CLIENT_SECRET_FILE: /secrets/auth_client_secret
-      OAUTH2_PROXY_COOKIE_SECRET_FILE: /secrets/auth_cookie_secret
-      OAUTH2_PROXY_EMAIL_DOMAINS: ${AUTH_EMAIL_DOMAINS:-}
-      OAUTH2_PROXY_REDIRECT_URL: https://${WATCHPOST_PUBLIC_HOST:-}/oauth2/callback
-      OAUTH2_PROXY_UPSTREAMS: http://web:8765/
-      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
-      OAUTH2_PROXY_REVERSE_PROXY: "true"
-      OAUTH2_PROXY_COOKIE_SECURE: "true"
-      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
-      OAUTH2_PROXY_PASS_USER_HEADERS: "true"
-      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      ACME_DNS_API_BASE: ${WATCHPOST_TLS_ACMEDNS_URL:-https://auth.acme-dns.io}
+      ACME_DNS_STORAGE_PATH: /letsencrypt/acme-dns.json
     volumes:
-      - ./secrets:/secrets:ro
+      - ./secrets/tls:/letsencrypt          # certificate, account and acme-dns registration (back up)
     ports:
-      - "${AUTH_BIND:-127.0.0.1}:${AUTH_PORT:-4180}:4180"
+      - "${WATCHPOST_TLS_BIND:-0.0.0.0}:443:443"
+      - "${WATCHPOST_TLS_BIND:-0.0.0.0}:80:80"   # redirects to HTTPS only
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /etc/traefik/dyn
+        cat > /etc/traefik/dyn/watchpost.yml <<'EOF'
+        http:
+          routers:
+            watchpost:
+              rule: "Host(`${WATCHPOST_TLS_DOMAIN:-watchpost.example.com}`)"
+              entryPoints: [websecure]
+              service: watchpost
+              tls:
+                certResolver: le
+          services:
+            watchpost:
+              loadBalancer:
+                servers:
+                  - url: "http://web:8765"
+        EOF
+        exec traefik \
+          --global.checknewversion=false --global.sendanonymoususage=false --log.level=INFO \
+          --providers.file.directory=/etc/traefik/dyn \
+          --entrypoints.web.address=:80 \
+          --entrypoints.web.http.redirections.entrypoint.to=websecure \
+          --entrypoints.web.http.redirections.entrypoint.scheme=https \
+          --entrypoints.websecure.address=:443 \
+          --certificatesresolvers.le.acme.email=${WATCHPOST_TLS_EMAIL:-} \
+          --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json \
+          --certificatesresolvers.le.acme.dnschallenge.provider=${WATCHPOST_TLS_DNS_PROVIDER:-acme-dns} \
+          --certificatesresolvers.le.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53

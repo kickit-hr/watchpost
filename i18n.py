@@ -267,6 +267,41 @@ HR_PATTERNS = [
 ]
 
 
+HR_EXACT.update({
+    'Login required.': 'Potrebna je prijava.',
+    'Access denied.': 'Pristup odbijen.',
+    'Change your password first.': 'Najprije promijenite lozinku.',
+    'Wrong user name or password.': 'Pogrešno korisničko ime ili lozinka.',
+    'The account is locked after too many failed logins. Try again in 15 minutes.': 'Račun je zaključan nakon previše neuspjelih prijava. Pokušajte ponovno za 15 minuta.',
+    'Too many failed logins from this address. Try again later.': 'Previše neuspjelih prijava s ove adrese. Pokušajte kasnije.',
+    'Too many failed attempts from this address. Try again later.': 'Previše neuspjelih pokušaja s ove adrese. Pokušajte kasnije.',
+    'The first admin already exists. Sign in.': 'Prvi admin već postoji. Prijavite se.',
+    'Wrong setup token. It is in the log: docker compose logs web': 'Pogrešan token. Nalazi se u logu: docker compose logs web',
+    'The current password is wrong.': 'Trenutna lozinka nije ispravna.',
+    'The new password must differ from the current one.': 'Nova lozinka mora se razlikovati od trenutne.',
+    'The password must not be the user name.': 'Lozinka ne smije biti jednaka korisničkom imenu.',
+    'The password is too long.': 'Lozinka je preduga.',
+    'The login is switched off (WATCHPOST_AUTH=off).': 'Prijava je isključena (WATCHPOST_AUTH=off).',
+    'User name: 2-64 characters, lowercase letters, digits and . _ @ -': 'Korisničko ime: 2-64 znaka, mala slova, brojke i . _ @ -',
+    'An external user cannot be an admin.': 'Vanjski korisnik ne može biti admin.',
+    'You can only give permissions on clients where you have full access.': 'Prava možete davati samo na klijentima na kojima imate puna prava.',
+    'Only an admin can create admins.': 'Samo admin može izraditi admina.',
+    'Give the user access to at least one client (or make them an admin).': 'Dajte korisniku pristup barem jednom klijentu (ili ga postavite za admina).',
+    'User does not exist.': 'Korisnik ne postoji.',
+    'You cannot change this user.': 'Ne možete mijenjati ovog korisnika.',
+    'Change your own password under your name (top right).': 'Vlastitu lozinku promijenite pod svojim imenom (gore desno).',
+    'You cannot remove your own admin access or deactivate yourself.': 'Ne možete sebi ukloniti admin prava ni deaktivirati sebe.',
+    'At least one active admin must stay.': 'Mora ostati barem jedan aktivan admin.',
+    'You cannot delete yourself.': 'Ne možete obrisati sebe.',
+    'You cannot delete this user.': 'Ne možete obrisati ovog korisnika.',
+    'Search by text is not available with pseudonymised access.': 'Pretraga po tekstu nije dostupna uz pseudonimizirani pristup.',
+})
+HR_PATTERNS += [
+    (r"The password must have at least (\d+) characters\.", r"Lozinka mora imati najmanje \1 znakova."),
+    (r"The user '(.+)' already exists\.", r"Korisnik '\1' već postoji."),
+    (r"Client '(.+)' does not exist\.", r"Klijent '\1' ne postoji."),
+]
+
 def norm(lang):
     return lang if lang in LANGS else "en"
 
