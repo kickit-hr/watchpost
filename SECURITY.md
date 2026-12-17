@@ -14,8 +14,11 @@ Only the latest release gets fixes.
 
 ## Design notes for operators
 
-- The console has **no login** in this version. Expose it only to an admin network, or use the `auth` profile
-  (oauth2-proxy) with HTTPS in front. See [docs/INSTALL.md](docs/INSTALL.md#access-to-the-console).
+- The console requires a login: local accounts (scrypt password hashes), sessions in an HttpOnly, SameSite=Strict
+  cookie (only a SHA-256 of the token is stored), lockout after failed logins, permissions per client checked on the
+  server for every request (a response without a check is refused). Keep the console on an internal network or VPN,
+  and use the `tls` profile for HTTPS. See [docs/INSTALL.md](docs/INSTALL.md#access-to-the-console).
+- The first admin needs a one-time setup token from the log, so nobody else on the network can claim the console.
 - Requests that change data need a custom header and JSON (CSRF protection); the `Host` header is checked against
   `WATCHPOST_ALLOWED_HOSTS` (DNS rebinding protection).
 - Stored credentials (portal passwords, API secrets, SMTP password, mail certificate key) are encrypted with

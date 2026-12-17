@@ -26,6 +26,18 @@ on start. Read [CHANGELOG.md](../CHANGELOG.md) before you upgrade.
 the folder), `docker compose up -d`. Restore the data together with the version: a newer database may not open in an
 older release.
 
+## Upgrading to 1.1 (login)
+
+From 1.1 the console requires a login. After `docker compose up -d` with the new version:
+
+1. Read the setup token: `docker compose logs web | grep -A1 "setup token"` (or `cat data/setup_token`).
+2. Open the console, enter the token and create the first admin. Then add users under Settings › Users.
+3. If you used the old `auth` profile (oauth2-proxy), it is gone: remove `AUTH_*` from `.env`, stop it
+   (`docker compose --profile auth down` before the upgrade) and use the built-in login. Entra ID sign-in comes later.
+
+To keep working without a login for now, add `WATCHPOST_AUTH=off` to `.env` (not recommended). Version 1.0.x ignores
+the new user tables, so a rollback to 1.0.4 works with the same data, only without a login.
+
 ## Moving from an older self-built installation
 
 Older installations built the image locally (`build:` in `compose.yaml`), ran as a fixed UID and used the Docker

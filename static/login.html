@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchpost</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  :root { --bg: #f4f6f9; --panel: #fff; --ink: #1b2430; --muted: #5f6b7a; --line: #e2e7ee; --head: #0F172A; --accent: #1E293B; --amber: #F59E0B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg);
+         font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  .box { width: 100%; max-width: 380px; background: var(--panel); border-radius: 12px; box-shadow: 0 8px 30px rgba(15,23,42,.10); overflow: hidden; }
+  .top { background: var(--head); color: #fff; padding: 20px 24px; display: flex; align-items: center; gap: 12px; }
+  .top img { height: 32px; width: auto; }
+  .top b { font-size: 17px; font-weight: 600; }
+  form { padding: 22px 24px 8px; display: grid; gap: 10px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+  label { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+  input:focus { outline: 2px solid #c7d6ea; border-color: #9fb4cf; }
+  button { font: inherit; background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 9px 14px; cursor: pointer; margin-top: 6px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .msg { min-height: 20px; font-size: 13px; padding: 0 24px 14px; }
+  .msg.bad { color: #b42318; } .msg.ok { color: #1a7f37; }
+  .foot { display: flex; justify-content: space-between; padding: 10px 24px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .foot a { color: var(--muted); cursor: pointer; text-decoration: none; } .foot a.on { color: var(--ink); font-weight: 600; }
+  .hidden { display: none !important; }
+  code { background: #f1f4f8; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="top"><img id="logo" src="watchpost-logo-white.png" alt=""><b id="brand">Watchpost</b></div>
+
+  <form id="fLogin" class="hidden" autocomplete="on">
+    <h1 data-t="Sign in">Sign in</h1>
+    <label><span data-t="User name">User name</span><input name="username" autocomplete="username" required autofocus></label>
+    <label><span data-t="Password">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" data-t="Sign in">Sign in</button>
+  </form>
+
+  <form id="fSetup" class="hidden" autocomplete="off">
+    <h1 data-t="Create the first admin">Create the first admin</h1>
+    <p data-t="setup_help">Watchpost has no users yet. The one-time setup token is in the log: docker compose logs web</p>
+    <label><span data-t="Setup token">Setup token</span><input name="token" required autocomplete="off"></label>
+    <label><span data-t="User name">User name</span><input name="username" required autocomplete="username"></label>
+    <label><span data-t="Display name">Display name</span><input name="display_name" autocomplete="name"></label>
+    <label><span data-t="Password">Password</span><input name="password" type="password" required autocomplete="new-password"></label>
+    <label><span data-t="Repeat the password">Repeat the password</span><input name="password2" type="password" required autocomplete="new-password"></label>
+    <button type="submit" data-t="Create admin and sign in">Create admin and sign in</button>
+  </form>
+
+  <form id="fChange" class="hidden" autocomplete="off">
+    <h1 data-t="Change password">Change password</h1>
+    <p id="chHelp" data-t="change_help">Set a new password before you continue.</p>
+    <input name="username" autocomplete="username" class="hidden" tabindex="-1">
+    <label><span data-t="Current password">Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
+    <label><span data-t="New password">New password</span><input name="new" type="password" required autocomplete="new-password"></label>
+    <label><span data-t="Repeat the new password">Repeat the new password</span><input name="new2" type="password" required autocomplete="new-password"></label>
+    <button type="submit" data-t="Change password">Change password</button>
+  </form>
+
+  <div class="msg" id="msg"></div>
+  <div class="foot"><span id="back"></span><span><a data-lang="en">English</a> · <a data-lang="hr">Hrvatski</a></span></div>
+</div>
+<script>
+const HR = {
+  "Sign in": "Prijava", "User name": "Korisničko ime", "Password": "Lozinka", "Create the first admin": "Izrada prvog admina",
+  "setup_help": "Watchpost još nema korisnika. Jednokratni token za postavljanje je u logu: docker compose logs web",
+  "Setup token": "Token za postavljanje", "Display name": "Ime i prezime", "Repeat the password": "Ponovite lozinku",
+  "Create admin and sign in": "Izradi admina i prijavi se", "Change password": "Promijeni lozinku",
+  "change_help": "Prije nastavka postavite novu lozinku.", "change_help_self": "Promjena lozinke prekida ostale sesije.",
+  "Current password": "Trenutna lozinka", "New password": "Nova lozinka", "Repeat the new password": "Ponovite novu lozinku",
+  "The passwords do not match.": "Lozinke se ne podudaraju.", "At least {n} characters.": "Najmanje {n} znakova.",
+  "Back to the console": "Natrag u konzolu", "Sign out": "Odjava",
+  "Wrong user name or password.": "Pogrešno korisničko ime ili lozinka.",
+  "The account is locked after too many failed logins. Try again in 15 minutes.": "Račun je zaključan nakon previše neuspjelih prijava. Pokušajte ponovno za 15 minuta.",
+  "Too many failed logins from this address. Try again later.": "Previše neuspjelih prijava s ove adrese. Pokušajte kasnije.",
+  "Too many failed attempts from this address. Try again later.": "Previše neuspjelih pokušaja s ove adrese. Pokušajte kasnije.",
+  "Wrong setup token. It is in the log: docker compose logs web": "Pogrešan token. Nalazi se u logu: docker compose logs web",
+  "The first admin already exists. Sign in.": "Prvi admin već postoji. Prijavite se.",
+  "The current password is wrong.": "Trenutna lozinka nije ispravna.",
+  "The new password must differ from the current one.": "Nova lozinka mora se razlikovati od trenutne.",
+  "The password must not be the user name.": "Lozinka ne smije biti jednaka korisničkom imenu.",
+  "Connection error.": "Greška u vezi."
+};
+let LANG = "en";
+try { LANG = localStorage.getItem("esc-lang") === "hr" ? "hr" : "en"; } catch {}
+const t = (k, a) => { let s = LANG === "hr" && HR[k] !== undefined ? HR[k] : k;
+  if (/^The password must have at least (\d+) characters\.$/.test(k) && LANG === "hr") s = `Lozinka mora imati najmanje ${k.match(/\d+/)[0]} znakova.`;
+  for (const x in a || {}) s = s.replace("{" + x + "}", a[x]); return s; };
+const $ = s => document.querySelector(s);
+const QS = new URLSearchParams(location.search);
+let MIN = 12, ME = null;
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-t]").forEach(el => { if (!el.dataset.o) el.dataset.o = el.textContent;
+    el.textContent = LANG === "hr" && HR[el.dataset.t] !== undefined ? HR[el.dataset.t] : el.dataset.o; });
+  if ($("#chHelp") && QS.get("self")) $("#chHelp").textContent = LANG === "hr" ? HR.change_help_self : "Changing the password ends your other sessions.";
+  document.querySelectorAll("[data-lang]").forEach(a => a.classList.toggle("on", a.dataset.lang === LANG));
+  renderBack();
+}
+document.querySelectorAll("[data-lang]").forEach(a => a.onclick = () => { LANG = a.dataset.lang; try { localStorage.setItem("esc-lang", LANG); } catch {} applyLang(); });
+const msg = (s, ok) => { $("#msg").textContent = s ? t(s) : ""; $("#msg").className = "msg " + (ok ? "ok" : "bad"); };
+const nextUrl = () => { const n = QS.get("next") || "/"; return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/login") ? n : "/"; };
+async function post(path, data) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-ESC-Request": "1", "X-ESC-Lang": LANG }, body: JSON.stringify(data) });
+    return await r.json();
+  } catch { return { error: "Connection error." }; }
+}
+function only(id) { ["#fLogin", "#fSetup", "#fChange"].forEach(f => $(f).classList.toggle("hidden", f !== id)); const i = $(id).querySelector("input:not(.hidden)"); if (i) i.focus(); }
+function renderBack() {
+  const b = $("#back");
+  if (ME && !$("#fChange").classList.contains("hidden")) {
+    b.innerHTML = ME.must_change_pw ? `<a id="bOut">${t("Sign out")}</a>` : `<a href="/">${t("Back to the console")}</a>`;
+    const o = $("#bOut"); if (o) o.onclick = async () => { await post("/api/session/logout", {}); location.href = "/login.html"; };
+  } else b.textContent = "";
+}
+function busy(form, on) { form.querySelector("button").disabled = on; }
+$("#fLogin").onsubmit = async e => { e.preventDefault(); const f = e.target; busy(f, true);
+  const r = await post("/api/session/login", { username: f.username.value.trim(), password: f.password.value }); busy(f, false);
+  if (r.error) { msg(r.error); f.password.value = ""; f.password.focus(); return; }
+  if (r.must_change_pw) { await boot(true); return; }
+  location.href = nextUrl(); };
+$("#fSetup").onsubmit = async e => { e.preventDefault(); const f = e.target;
+  if (f.password.value !== f.password2.value) return msg("The passwords do not match.");
+  if (f.password.value.length < MIN) return msg(t("At least {n} characters.", {n: MIN}));
+  busy(f, true);
+  const r = await post("/api/session/setup", { token: f.token.value.trim(), username: f.username.value.trim().toLowerCase(),
+                                               display_name: f.display_name.value, password: f.password.value }); busy(f, false);
+  if (r.error) return msg(r.error);
+  location.href = "/"; };
+$("#fChange").onsubmit = async e => { e.preventDefault(); const f = e.target;
+  if (f.new.value !== f.new2.value) return msg("The passwords do not match.");
+  if (f.new.value.length < MIN) return msg(t("At least {n} characters.", {n: MIN}));
+  busy(f, true);
+  const r = await post("/api/session/password", { current: f.current.value, new: f.new.value }); busy(f, false);
+  if (r.error) return msg(r.error);
+  location.href = nextUrl(); };
+async function boot(change) {
+  try {
+    const b = await (await fetch("/api/branding")).json();
+    if (b.display_name) { $("#brand").textContent = b.display_name; document.title = b.display_name; }
+    if (b.logo && b.logo.custom) { $("#logo").src = `/branding/logo?v=${b.logo.version}`; }
+  } catch {}
+  let d;
+  try { d = await (await fetch("/api/session/me")).json(); } catch { msg("Connection error."); return; }
+  MIN = d.min_password || 12; ME = d.user;
+  if (!d.auth) { location.href = "/"; return; }
+  if (d.setup) { only("#fSetup"); }
+  else if (d.user && (d.user.must_change_pw || change || QS.get("change"))) { only("#fChange"); $("#fChange").username.value = d.user.username; }
+  else if (d.user) { location.href = nextUrl(); return; }
+  else { only("#fLogin"); }
+  msg(""); applyLang();
+}
+applyLang(); boot(false);
+</script>
+</body>
+</html>

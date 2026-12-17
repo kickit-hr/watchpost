@@ -1,8 +1,9 @@
 """Watchpost web server (console and JSON API).
 
     python server.py            # http://127.0.0.1:8765
-Locally it listens on 127.0.0.1 only (no login). In Docker WATCHPOST_HOST=0.0.0.0 and access is restricted
-at network level (login in the UI comes in the next version).
+Locally it listens on 127.0.0.1 only. Login and permissions per client: see auth.py (WATCHPOST_AUTH=off switches
+the login off). Every request that is not public must pass an authorisation check (need / need_admin / need_user);
+a response without one is refused (default deny, see Handler.send_response).
 """
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import threading
 import time
 from collections import Counter
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -23,6 +25,8 @@ from wpenv import env
 import secretbox
 import ses_api
 import tenants
+import auth
+import users_api
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -30,6 +34,26 @@ HOST, PORT = env("HOST", "127.0.0.1"), int(env("PORT", "8765"))
 ALLOWED_HOSTS = {h.strip().lower() for h in env("ALLOWED_HOSTS", "").split(",") if h.strip()}
 REFUSED_HOSTS = set()  # Host headers already reported in the log (one line per host)
 RUNNING = {}  # tenant_id -> True while a manually started collection is running
+PUBLIC_GET = {"/login.html", "/api/session/me", "/api/branding", "/branding/logo", "/healthz", "/favicon.ico"}
+PUBLIC_POST = {"/api/session/login", "/api/session/setup", "/api/session/logout"}
+PUBLIC_EXT = (".css", ".js", ".png", ".svg", ".ico", ".woff2")
+
+
+class Forbidden(Exception):
+    """The signed-in user has no permission for this request."""
+
+
+class AuthzMissing(Exception):
+    """A response was about to be sent without an authorisation check (programming error, refused)."""
+
+
+def is_public(method, path):
+    if method == "POST":
+        return path in PUBLIC_POST
+    if path in PUBLIC_GET:
+        return True
+    # static files of the console (no data); never API, reports or tools
+    return path.endswith(PUBLIC_EXT) and not path.startswith(("/api/", "/reports/", "/tools/", "/branding/"))
 
 
 def domain_of(addr):
@@ -424,8 +448,16 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def send(self, code, body, ctype):
+    def send_response(self, code, message=None):
+        # default deny: a successful response needs an authorisation check first
+        if code < 400 and not getattr(self, "_authz", True):
+            raise AuthzMissing(self.path)
+        super().send_response(code, message)
+
+    def send(self, code, body, ctype, headers=None):
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -440,9 +472,11 @@ class Handler(BaseHTTPRequestHandler):
         v = self.headers.get("X-ESC-Lang") or (parse_qs(urlparse(self.path).query).get("lang") or [""])[0]
         return i18n.norm(v)
 
-    def send_json(self, data, code=200):
+    def send_json(self, data, code=200, headers=None):
+        if getattr(self, "_pseudo", False):
+            data = auth.mask(data)
         data = i18n.apply(data, self.lang())
-        self.send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
+        self.send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8", headers)
 
     def audit_read(self, t, action, detail=""):
         """Audit of reads of personal data (who opened which record). The record id, not its content, is stored."""
@@ -481,27 +515,296 @@ class Handler(BaseHTTPRequestHandler):
         self.send(403, body.encode("utf-8"), "text/plain; charset=utf-8")
 
     def actor(self):
-        # Behind a reverse proxy with Entra ID login (oauth2-proxy) the signed-in user's name arrives here.
-        return self.headers.get("X-Forwarded-Email") or self.headers.get("X-Auth-Request-Email") or "local"
+        """Who is acting (audit log): the signed-in user, or "local" when the login is off."""
+        u = getattr(self, "user", None)
+        return u.username if u is not None else "local"
+
+    # ---------------- authorisation ----------------
+
+    def need(self, client_id, level="read"):
+        """Allows the request only with `level` (read / full) on the client. Pseudonymised read masks the answer."""
+        if self.user is None or not client_id or not self.user.can(client_id, level):
+            raise Forbidden()
+        self._authz = True
+        if self.user.pseudo(client_id):
+            self._pseudo = True
+
+    def need_admin(self):
+        if self.user is None or not self.user.is_admin:
+            raise Forbidden()
+        self._authz = True
+
+    def need_user(self):
+        """Any signed-in user (the answer must already be limited to what the user may see)."""
+        if self.user is None:
+            raise Forbidden()
+        self._authz = True
+        if not self.user.is_admin and any(g["pseudo"] for g in self.user.grants.values()):
+            self._pseudo = True
+
+    def need_any_full(self):
+        """Full on at least one client (e.g. testing new credentials before the tenant exists)."""
+        if self.user is None or (not self.user.is_admin and not self.user.clients("full")):
+            raise Forbidden()
+        self._authz = True
+
+    def allowed(self, level="read"):
+        """Client IDs the user may see (None = all)."""
+        return self.user.clients(level)
+
+    def visible(self, client_id, level="read"):
+        a = self.allowed(level)
+        return a is None or client_id in a
+
+    def client_of_tenant(self, ctl, tid):
+        t = tenants.get(ctl, tid) if tid else None
+        return t["client_id"] if t is not None else None
 
     def tenant_from(self, q, ctl):
+        """ESC tenant from ?t= (must be allowed), otherwise the first allowed one."""
         tid = (q.get("t") or [""])[0]
         t = tenants.get(ctl, tid) if tid else None
+        if t is not None and not self.visible(t["client_id"]):
+            raise Forbidden()
         if t is None:
-            rows = tenants.list_all(ctl)
+            rows = [r for r in tenants.list_all(ctl) if self.visible(r["client_id"])]
             t = rows[0] if rows else None
         return t
 
-    def do_GET(self):
+    def cookie(self):
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+        except Exception:  # noqa: BLE001 - malformed cookie header = no session
+            return None
+        m = c.get(auth.COOKIE)
+        return m.value if m else None
+
+    def cookie_header(self, token, max_age=None):
+        secure = (env("COOKIE_SECURE", "auto") or "auto").lower()
+        is_https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+        flags = "; Secure" if secure in ("1", "true", "yes") or (secure == "auto" and is_https) else ""
+        age = auth.MAX_SECONDS if max_age is None else max_age
+        return {"Set-Cookie": f"{auth.COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{flags}"}
+
+    def begin(self, method):
+        """Identifies the user. Returns False when the request was answered here (login required)."""
+        self._authz, self._pseudo, self.user = False, False, None
+        path = urlparse(self.path).path
+        self.ip = auth.client_ip(self.client_address[0] if self.client_address else "", self.headers.get("X-Forwarded-For"))
+        tenants.REQUEST.ip = self.ip
+        if not auth.enabled():
+            self.user = auth.LOCAL
+        else:
+            tok = self.cookie()
+            if tok:
+                ctl = tenants.control()
+                try:
+                    self.user = auth.session_user(ctl, tok)
+                finally:
+                    ctl.close()
+        if is_public(method, path):
+            self._authz = True
+            return True
+        if self.user is None:
+            self._authz = True
+            if method == "GET" and path in ("/", "/index.html"):
+                self.redirect("/login.html")
+            elif path.startswith("/api/"):
+                self.send_json({"error": "Login required.", "login": True}, 401)
+            else:
+                self.redirect("/login.html")
+            return False
+        if self.user.must_change_pw and not path.startswith("/api/session/"):
+            self._authz = True
+            if method == "GET" and not path.startswith("/api/"):
+                self.redirect("/login.html?change=1")
+            else:
+                self.send_json({"error": "Change your password first.", "change_password": True}, 403)
+            return False
+        return True
+
+    def redirect(self, where):
+        self.send(302, b"", "text/plain", {"Location": where})
+
+    def deny(self, why=""):
+        self._authz, self._pseudo = True, False
+        path = urlparse(self.path).path
+        try:
+            ctl = tenants.control()
+            try:
+                tenants.audit(ctl, None, "access denied", f"{self.command} {path}"[:120] + (f" ({why})" if why else ""), self.actor())
+                ctl.commit()
+            finally:
+                ctl.close()
+        except Exception:  # noqa: BLE001
+            pass
+        if path.startswith("/api/"):
+            self.send_json({"error": "Access denied."}, 403)
+        else:
+            self.send_text(403, "Access denied.")
+
+    def run(self, method, fn):
         if not self.host_ok():
             self.refuse_host()
             return
-        url = urlparse(self.path)
-        q = parse_qs(url.query)
-        if url.path == "/api/tenants":
+        try:
+            if self.begin(method):
+                fn()
+        except Forbidden:
+            self.deny()
+        except AuthzMissing:
+            print(f"Watchpost: refused {method} {urlparse(self.path).path}: no authorisation check (bug)", flush=True)
+            self.deny("no check")
+        finally:
+            tenants.REQUEST.ip = None
+
+    def do_GET(self):
+        self.run("GET", self._get)
+
+    def do_POST(self):
+        self.run("POST", self._post)
+
+    # ---------------- session and users ----------------
+
+    def session_get(self, path):
+        if path == "/api/session/me":
+            setup = False
+            if auth.enabled() and self.user is None:
+                ctl = tenants.control()
+                try:
+                    setup = auth.count_users(ctl) == 0
+                finally:
+                    ctl.close()
+            self.send_json({"auth": auth.enabled(), "user": self.user.public() if self.user else None, "setup": setup,
+                            "min_password": auth.MIN_PASSWORD})
+            return True
+        if path == "/api/users":
+            self.need_user()
             ctl = tenants.control()
             try:
-                rows = [dict(tenants.public(t), running=t["id"] in RUNNING) for t in tenants.list_all(ctl)]
+                res = users_api.list_users(self, ctl)
+            finally:
+                ctl.close()
+            if res is None:
+                raise Forbidden()
+            self._pseudo = False
+            self.send_json(res)
+            return True
+        return False
+
+    def session_post(self, path, data, ctl):
+        if path == "/api/session/login":
+            if not auth.enabled():
+                self.send_json({"ok": True, "auth": False})
+                return True
+            u, err = auth.login(ctl, str(data.get("username") or "")[:64], str(data.get("password") or "")[:256], self.ip)
+            if err:
+                tenants.audit(ctl, None, "login failed", str(data.get("username") or "")[:64], "-")
+                ctl.commit()
+                self.send_json({"error": err}, 401)
+                return True
+            tok = auth.create_session(ctl, u["id"], self.ip, self.headers.get("User-Agent") or "")
+            tenants.audit(ctl, None, "login", "", u["username"])
+            ctl.commit()
+            self.send_json({"ok": True, "must_change_pw": bool(u["must_change_pw"])}, headers=self.cookie_header(tok))
+            return True
+        if path == "/api/session/logout":
+            tok = self.cookie()
+            if tok and self.user is not None and not self.user.local:
+                auth.delete_session(ctl, tok)
+                tenants.audit(ctl, None, "logout", "", self.user.username)
+                ctl.commit()
+            self.send_json({"ok": True}, headers=self.cookie_header("", 0))
+            return True
+        if path == "/api/session/setup":
+            if not auth.enabled() or auth.count_users(ctl):
+                self.send_json({"error": "The first admin already exists. Sign in."}, 400)
+                return True
+            if not auth.check_setup_token(data.get("token")):
+                auth._ip_fail(self.ip)
+                self.send_json({"error": "Wrong setup token. It is in the log: docker compose logs web"}, 403)
+                return True
+            if auth.ip_blocked(self.ip):
+                self.send_json({"error": "Too many failed attempts from this address. Try again later."}, 429)
+                return True
+            u, err = auth.create_user(ctl, data.get("username"), data.get("password") or "", is_admin=True,
+                                      display_name=data.get("display_name") or "", email=data.get("email") or "")
+            if err:
+                self.send_json({"error": err}, 400)
+                return True
+            tenants.audit(ctl, None, "first admin created", u["username"], u["username"])
+            tok = auth.create_session(ctl, u["id"], self.ip, self.headers.get("User-Agent") or "")
+            ctl.commit()
+            auth.drop_setup_token()
+            self.send_json({"ok": True}, headers=self.cookie_header(tok))
+            return True
+        if path == "/api/session/password":
+            self.need_user()
+            if self.user.local:
+                self.send_json({"error": "The login is switched off (WATCHPOST_AUTH=off)."}, 400)
+                return True
+            row = auth.get_user(ctl, self.user.id)
+            if not auth.verify_password(str(data.get("current") or ""), row["pw_hash"]):
+                self.send_json({"error": "The current password is wrong."}, 400)
+                return True
+            new = str(data.get("new") or "")
+            err = auth.password_problem(new, row["username"])
+            if not err and auth.verify_password(new, row["pw_hash"]):
+                err = "The new password must differ from the current one."
+            if err:
+                self.send_json({"error": err}, 400)
+                return True
+            auth.set_password(ctl, row["id"], new, must_change=False)
+            tok = auth.create_session(ctl, row["id"], self.ip, self.headers.get("User-Agent") or "")
+            tenants.audit(ctl, None, "password changed", "", row["username"])
+            ctl.commit()
+            self.send_json({"ok": True}, headers=self.cookie_header(tok))
+            return True
+        if path in ("/api/users/save", "/api/users/delete", "/api/users/revoke"):
+            self.need_user()
+            if self.user.local:
+                self.send_json({"error": "The login is switched off (WATCHPOST_AUTH=off)."}, 400)
+                return True
+            if not self.user.is_admin and not self.user.clients("full"):
+                raise Forbidden()
+            if path.endswith("save"):
+                u, err, code = users_api.save(self, ctl, data)
+                self.send_json({"error": err}, code) if err else self.send_json({"ok": True, "user": u})
+            else:
+                fn = users_api.delete if path.endswith("delete") else users_api.revoke
+                err, code = fn(self, ctl, data)
+                self.send_json({"error": err}, code) if err else self.send_json({"ok": True})
+            return True
+        return False
+
+    def audit_ids(self, ctl, clients):
+        """IDs that audit entries of these clients use: client IDs, their ESC and SES tenant IDs."""
+        ids = set(clients)
+        for c in clients:
+            ids |= {r[0] for r in ctl.execute("SELECT id FROM tenant WHERE client_id=?", (c,))}
+            try:
+                ids |= {r[0] for r in ctl.execute("SELECT id FROM ses_tenant WHERE client_id=?", (c,))}
+            except Exception:  # noqa: BLE001
+                pass
+        return ids
+
+    # ---------------- GET ----------------
+
+    def _get(self):
+        url = urlparse(self.path)
+        q = parse_qs(url.query)
+        if url.path == "/healthz":
+            self.send(200, b"ok", "text/plain")
+            return
+        if url.path.startswith(("/api/session/", "/api/users")) and self.session_get(url.path):
+            return
+        if url.path == "/api/tenants":
+            self.need_user()
+            self._pseudo = False   # service accounts and recipient lists of own tenants
+            ctl = tenants.control()
+            try:
+                rows = [dict(tenants.public(t), running=t["id"] in RUNNING) for t in tenants.list_all(ctl)
+                        if self.visible(t["client_id"])]
                 self.send_json({"tenants": rows, "key_source": secretbox.key_source(),
                                 "crypto_ok": secretbox.AESGCM is not None})
             finally:
@@ -515,9 +818,23 @@ class Handler(BaseHTTPRequestHandler):
                 cid = "" if one("c") in ("", "*") else one("c")
                 if url.path == "/api/audit":
                     lim = min(max(int(one("limit") or 200), 1), 1000)
-                    rows = ctl.execute("SELECT ts, actor, tenant_id, action, detail FROM audit ORDER BY id DESC LIMIT ?", (lim,))
+                    if self.user.is_admin:
+                        self.need_admin()
+                        rows = ctl.execute("SELECT ts, actor, tenant_id, action, detail, ip FROM audit ORDER BY id DESC LIMIT ?", (lim,))
+                    else:
+                        full = self.allowed("full")
+                        if not full:
+                            raise Forbidden()
+                        self._authz = True
+                        ids = sorted(self.audit_ids(ctl, full))
+                        rows = ctl.execute(f"SELECT ts, actor, tenant_id, action, detail, ip FROM audit WHERE tenant_id IN "
+                                           f"({','.join('?' * len(ids))}) ORDER BY id DESC LIMIT ?", (*ids, lim))
                     self.send_json({"rows": [dict(r) for r in rows]})
                     return
+                if cid:
+                    self.need(cid, "full")
+                else:
+                    self.need_admin()
                 if url.path == "/api/privacy/search":
                     res, err = privacy.search(ctl, cid, one("q"), self.actor())
                     self.send_json({"error": err}, 400) if err else self.send_json(res)
@@ -538,6 +855,7 @@ class Handler(BaseHTTPRequestHandler):
                 ctl.close()
             return
         if url.path == "/tools/Setup-WatchpostMailer.ps1":
+            self.need_admin()
             path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "Setup-WatchpostMailer.ps1")
             if not os.path.isfile(path):
                 self.send(404, b"Not found", "text/plain")
@@ -556,10 +874,22 @@ class Handler(BaseHTTPRequestHandler):
             ctl = tenants.control()
             try:
                 if url.path == "/api/setup":
+                    self.need_user()
+                    self._pseudo = False
                     self.send_json(firstrun.status(ctl))
                 else:
                     cid = (parse_qs(url.query).get("c") or [""])[0] or None
-                    self.send_json({"alerts": firstrun.alerts(ctl, cid)})
+                    if cid:
+                        self.need(cid)
+                    else:
+                        self.need_user()
+                    if self.user.is_admin:
+                        res = firstrun.alerts(ctl, cid)
+                    else:
+                        res = []
+                        for c in ([cid] if cid else sorted(self.allowed() or [])):
+                            res += [a for a in firstrun.alerts(ctl, c) if a not in res and a.get("view") != "mail"]
+                    self.send_json({"alerts": res})
             finally:
                 ctl.close()
             return
@@ -592,6 +922,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/retention":
             import retention
+            self.need_user()
             ctl = tenants.control()
             try:
                 self.send_json(retention.public(ctl))
@@ -600,6 +931,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/mail":
             import mailer
+            self.need_admin()
             ctl = tenants.control()
             try:
                 self.send_json(mailer.public(ctl))
@@ -608,6 +940,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/mail/cert.cer":
             import mailer
+            self.need_admin()
             pem = mailer.cert_pem()
             if not pem:
                 self.send_text(404, "No certificate.")
@@ -624,11 +957,18 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/jobs":
             ctl = tenants.control()
             try:
+                qc = (q.get("c") or [""])[0]
+                if qc:
+                    self.need(qc)
                 t = self.tenant_from(q, ctl)
                 jobs = []
-                cid = (q.get("c") or [""])[0] or (t["client_id"] if t else "")
-                if t and (q.get("c") or [""])[0] and t["client_id"] != cid:
+                cid = qc or (t["client_id"] if t else "")
+                if t and qc and t["client_id"] != cid:
                     t = None  # ESC tenant of another client (the client has SES only)
+                if cid:
+                    self.need(cid)
+                else:
+                    self.need_user()
                 for j in tenants.list_jobs(ctl, t["id"] if t else "", cid):
                     d = tenants.job_public(j)
                     d["last_files"] = [os.path.relpath(f, report.REPORT_DIR).replace(os.sep, "/")
@@ -645,13 +985,30 @@ class Handler(BaseHTTPRequestHandler):
         if url.path.startswith("/reports/"):
             self.serve_report_file(url.path)
             return
+        if url.path in ("/api/messages", "/api/quarantine") and (q.get("q") or [""])[0]:
+            ctl = tenants.control()
+            try:
+                t = self.tenant_from(q, ctl)
+            finally:
+                ctl.close()
+            if t is not None and self.user.pseudo(t["client_id"]):
+                self.need(t["client_id"])
+                self._pseudo = False
+                self.send_json({"error": "Search by text is not available with pseudonymised access."}, 403)
+                return
         if url.path in ("/report", "/report.pdf") and (q.get("rk") or [""])[0] == "ses":
             self.ses_report(url.path, q)
             return
         if url.path in ROUTES or url.path in ("/report", "/report.pdf"):
             ctl = tenants.control()
-            t = self.tenant_from(q, ctl)
-            ctl.close()
+            try:
+                t = self.tenant_from(q, ctl)
+            finally:
+                ctl.close()
+            if t is None:
+                self.need_user()
+            else:
+                self.need(t["client_id"])
             if url.path in ("/report", "/report.pdf"):
                 if t is None:
                     self.send_text(404, "No clients.")
@@ -662,8 +1019,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_text(400, "Invalid date (DD.MM.YYYY).")
                     return
                 pdf = url.path == "/report.pdf"
+                pseudo = (q.get("pseudo") or [""])[0] == "1" or self._pseudo
+                self._pseudo = False   # the report itself is pseudonymised
                 _, body, html_path, pdf_path = report.generate(t, start, end, pdf=pdf, in_domains=ind, out_domains=outd,
-                                                              lang=self.lang(), pseudo=(q.get("pseudo") or [""])[0] == "1")
+                                                              lang=self.lang(), pseudo=pseudo)
                 if pdf:
                     if not pdf_path:
                         self.send_text(500, "PDF not created: " + (report.PDF_ERROR or "unknown reason"))
@@ -691,6 +1050,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 con.close()
             return
+        self._authz = True   # console page and static files (no data)
         path = "index.html" if url.path in ("/", "") else url.path.lstrip("/")
         full = os.path.normpath(os.path.join(STATIC_DIR, path))
         if not full.startswith(STATIC_DIR) or not os.path.isfile(full):
@@ -705,8 +1065,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             c = tenants.get_client(ctl, (q.get("c") or [""])[0])
             if c is None:
+                self.need_user()
                 self.send_text(404, "Client does not exist.")
                 return
+            self.need(c["id"])
+            force_pseudo, self._pseudo = self._pseudo, False
             try:
                 (start, end), _, _ = report_params(q)
             except ValueError:
@@ -715,7 +1078,7 @@ class Handler(BaseHTTPRequestHandler):
             pdf = path == "/report.pdf"
             lang = (q.get("lang") or [""])[0] or self.lang()
             _, body, _, pdf_path = ses_report.generate(ctl, c, start, end, pdf=pdf, lang=lang,
-                                                       pseudo=(q.get("pseudo") or [""])[0] == "1")
+                                                       pseudo=(q.get("pseudo") or [""])[0] == "1" or force_pseudo)
         finally:
             ctl.close()
         if not pdf:
@@ -733,21 +1096,47 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def report_file_client(self, ctl, rel):
+        """Client that a saved report belongs to: reports/<ESC tenant id>/... or reports/<client id>/SES_..."""
+        parts = rel.split("/")
+        if len(parts) < 2:
+            return None
+        folder, name = parts[0], parts[-1]
+        t = tenants.get(ctl, folder)
+        c = tenants.get_client(ctl, folder)
+        if name.startswith("SES_") and c is not None:
+            return c["id"]
+        if t is not None:
+            return t["client_id"]
+        return c["id"] if c is not None else None
+
     def serve_report_file(self, path):
         base = os.path.realpath(report.REPORT_DIR)
-        full = os.path.realpath(os.path.join(base, path[len("/reports/"):].replace("/", os.sep)))
+        rel = path[len("/reports/"):]
+        full = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
+        ctl = tenants.control()
+        try:
+            cid = self.report_file_client(ctl, rel)
+            if cid is None:
+                self.need_admin()
+            else:
+                self.need(cid)
+            if self._pseudo:   # pseudonymised access: only files of schedules that pseudonymise
+                ok = any(full in [os.path.realpath(f) for f in json.loads(j["last_files"] or "[]")]
+                         for j in ctl.execute("SELECT last_files FROM report_job WHERE pseudonymize=1"))
+                if not ok:
+                    raise Forbidden()
+        finally:
+            ctl.close()
         if not full.startswith(base + os.sep) or not os.path.isfile(full):
             self.send(404, b"Not found", "text/plain")
             return
         with open(full, "rb") as fh:
             self.send(200, fh.read(), MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
 
-    def do_POST(self):
+    def _post(self):
         # Requests that change data must carry a custom header and JSON: a browser cannot send them from
         # another site without a CORS preflight, which is never approved here (CSRF protection).
-        if not self.host_ok():
-            self.refuse_host()
-            return
         if (self.headers.get("X-ESC-Request") != "1"
                 or not (self.headers.get("Content-Type") or "").startswith("application/json")):
             self.send(403, b"Forbidden", "text/plain")
@@ -765,9 +1154,19 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         ctl = tenants.control()
         try:
+            if url.path.startswith(("/api/session/", "/api/users/")) and self.session_post(url.path, data, ctl):
+                return
             if ses_api.handle_post(self, url.path, data, ctl):  # Symantec Endpoint (SES)
                 return
             if url.path == "/api/tenants/save":
+                ex = tenants.get(ctl, str(data.get("id") or "").strip().lower())
+                target = str(data.get("client_id") or "").strip().lower() or (ex["client_id"] if ex else "")
+                if ex is not None:
+                    self.need(ex["client_id"], "full")
+                if target:
+                    self.need(target, "full")
+                else:
+                    self.need_admin()   # a new tenant without a client creates a client
                 try:
                     t, err = tenants.save(ctl, data, self.actor())
                 except secretbox.SecretError as e:
@@ -783,9 +1182,15 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/privacy/delete":
                 import privacy
                 cid = "" if data.get("c") in (None, "", "*") else str(data.get("c"))
+                if cid:
+                    self.need(cid, "full")
+                else:
+                    self.need_admin()
                 res, err = privacy.delete(ctl, cid, data.get("q"), data.get("confirm"), self.actor())
                 self.send_json({"error": err}, 400) if err else self.send_json(dict(res, ok=True))
                 return
+            if url.path.startswith(("/api/setup/", "/api/branding/", "/api/retention/", "/api/mail/")):
+                self.need_admin()   # global settings
             if url.path.startswith("/api/setup/"):
                 import firstrun
                 if url.path == "/api/setup/check":
@@ -848,14 +1253,25 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"ok": False, "message": str(e)})
                 return
             if url.path == "/api/jobs/save":
+                old = tenants.get_job(ctl, int(data.get("id") or 0)) if data.get("id") else None
+                if old is not None:
+                    self.need(old["client_id"] or self.client_of_tenant(ctl, old["tenant_id"]), "full")
+                target = (str(data.get("client_id") or "") if data.get("kind") == "ses"
+                          else self.client_of_tenant(ctl, str(data.get("tenant_id") or "")))
+                if target:
+                    self.need(target, "full")
+                else:
+                    self.need_any_full()   # invalid target: save_job answers with an error
                 j, err = tenants.save_job(ctl, data, self.actor())
                 self.send_json({"error": err}, 400) if err else self.send_json({"ok": True, "job": tenants.job_public(j)})
                 return
             if url.path in ("/api/jobs/delete", "/api/jobs/run", "/api/jobs/send"):
                 j = tenants.get_job(ctl, int(data.get("id") or 0))
                 if not j:
+                    self.need_user()
                     self.send_json({"error": "Schedule does not exist."}, 404)
                     return
+                self.need(j["client_id"] or self.client_of_tenant(ctl, j["tenant_id"]), "full")
                 if url.path.endswith("delete"):
                     tenants.delete_job(ctl, j["id"], self.actor())
                     self.send_json({"ok": True})
@@ -874,6 +1290,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             tid = str(data.get("id") or "")
             t = tenants.get(ctl, tid)
+            if t is not None:
+                self.need(t["client_id"], "full")
+            else:
+                self.need_any_full()
             if url.path == "/api/tenants/test":
                 user = (data.get("esc_user") or (t["esc_user"] if t else "") or "").strip()
                 try:
@@ -926,7 +1346,15 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    tenants.control().close()
+    ctl = tenants.control()
+    try:
+        if auth.enabled():
+            auth.announce_setup(ctl)
+        else:
+            print("Watchpost: WARNING - the login is switched off (WATCHPOST_AUTH=off). Anyone who can reach the "
+                  "console can see and change everything. Remove WATCHPOST_AUTH=off to require a login.", flush=True)
+    finally:
+        ctl.close()
     try:
         srv = Server((HOST, PORT), Handler)
     except OSError:
