@@ -295,6 +295,52 @@ class AuthTests(unittest.TestCase):
         y.login("fullb")
         self.assertEqual(y.get("/reports/tb/ESC_report_x.html")[0], 200)
 
+    def test_80_background_requests_do_not_extend_the_session(self):
+        x = self.c()
+        self.assertEqual(x.login("reada")[0], 200)
+        h = auth._hash(x.cookie.split("=", 1)[1])
+        ctl = tenants.control()
+        old = int(time.time()) - 600
+        ctl.execute("UPDATE user_session SET last_seen=? WHERE token_sha256=?", (old, h))
+        ctl.commit()
+        seen = lambda: ctl.execute("SELECT last_seen FROM user_session WHERE token_sha256=?", (h,)).fetchone()[0]  # noqa: E731
+        self.assertEqual(x.req("GET", "/api/tenants", headers={"X-ESC-Background": "1"})[0], 200)
+        self.assertEqual(seen(), old)
+        self.assertEqual(x.get("/api/tenants")[0], 200)
+        self.assertGreater(seen(), old)
+        ctl.execute("UPDATE user_session SET last_seen=? WHERE token_sha256=?", (int(time.time()) - auth.IDLE_SECONDS - 5, h))
+        ctl.commit()
+        self.assertEqual(x.req("GET", "/api/tenants", headers={"X-ESC-Background": "1"})[0], 401)
+        ctl.close()
+
+    def test_81_tenant_is_never_overwritten_or_created_by_mistake(self):
+        x = self.c()
+        self.assertEqual(x.login("admin")[0], 200)
+        save = lambda **d: x.post("/api/tenants/save", dict({"name": "X", "client_id": "ca"}, **d))  # noqa: E731
+        self.assertEqual(save(id="ta", is_new=True)[0], 400)
+        self.assertEqual(save(id="typo", is_new=False)[0], 400)
+        self.assertEqual(save(id="noclient", client_id="", is_new=True)[0], 400)
+        self.assertEqual(x.post("/api/ses/save", {"id": "typo", "name": "X", "client_id": "ca", "is_new": False})[0], 400)
+        ctl = tenants.control()
+        self.assertNotEqual(tenants.get(ctl, "ta")["name"], "X")
+        self.assertIsNone(tenants.get(ctl, "typo"))
+        self.assertIsNone(tenants.get_client(ctl, "noclient"))
+        ctl.close()
+
+    def test_82_first_collection_activates_the_tenant(self):
+        ctl = tenants.control()
+        tenants.save(ctl, {"id": "guide", "name": "Guide", "client_id": "ca", "active": 0, "is_new": True})
+        real, server.esc_collector.collect_tenant = server.esc_collector.collect_tenant, lambda t, feed=None, reset=None: f"active={t['active']} reset={reset}"
+        try:
+            for activate, want in ((False, 0), (True, 1)):
+                server._run_collect("guide", 168, activate)
+                t = tenants.get(ctl, "guide")
+                self.assertEqual((t["active"], t["last_collect_status"]), (want, "active=0 reset=168"))
+        finally:
+            server.esc_collector.collect_tenant = real
+            tenants.delete(ctl, "guide")
+            ctl.close()
+
 
 if __name__ == "__main__":
     unittest.main()

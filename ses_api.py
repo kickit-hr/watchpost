@@ -354,11 +354,14 @@ def ses_tenants(ctl):
     return out
 
 
-def _run(sid, reset_hours):
+def _run(sid, reset_hours, activate=False):
     try:
         ctl = tenants.control()
         msg = ses_collector.run_one(ctl, sid, reset_hours, force_devices=True)
         esc_collector.log(f"[{sid}/ses] manual run from console: {msg}")
+        if activate:   # guided setup, see server._run_collect
+            ctl.execute("UPDATE ses_tenant SET enabled=1 WHERE id=?", (sid,))
+            ctl.commit()
         ctl.close()
     except Exception as e:  # noqa: BLE001
         esc_collector.log(f"[{sid}/ses] error: {e}")
@@ -448,7 +451,7 @@ def handle_post(h, path, data, ctl):
         reset = min(float(reset), 720) if reset not in (None, "") else None
         tenants.audit(ctl, sid, "SES manual collection", f"reset {reset}" if reset else "", h.actor())
         ctl.commit()
-        threading.Thread(target=_run, args=(sid, reset), daemon=True).start()
+        threading.Thread(target=_run, args=(sid, reset, bool(data.get("activate"))), daemon=True).start()
         h.send_json({"ok": True, "message": "Collection started."})
         return True
     h.send_json({"error": "Unknown action."}, 404)

@@ -112,6 +112,7 @@
   tr.click { cursor: pointer; } tr.click:hover td { background: #f1f5fb; }
   .scroll { max-height: 560px; overflow: auto; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; white-space: nowrap; }
+  .tag.dk { color: #121B24; }
   .muted { color: var(--muted); }
   .mono { font-family: Consolas, monospace; font-size: 12.5px; word-break: break-all; }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -122,7 +123,7 @@
   .bar .t { flex: 1; background: #edf1f6; border-radius: 4px; height: 16px; position: relative; }
   .bar .f { display: block; background: var(--accent); height: 100%; border-radius: 4px; }
   .bar .n { flex: 0 0 48px; text-align: right; font-variant-numeric: tabular-nums; }
-  .ok { color: var(--c-clean); font-weight: 600; } .bad { color: var(--c-malware); font-weight: 600; } .warn { color: var(--c-phish); font-weight: 600; }
+  .ok { color: var(--ok, #1F7A5C); font-weight: 600; } .bad { color: var(--c-malware); font-weight: 600; } .warn { color: var(--c-phish); font-weight: 600; }
   #drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(760px, 100%); background: #fff; box-shadow: -8px 0 24px rgba(0,0,0,.15);
             transform: translateX(105%); transition: transform .2s; overflow: auto; padding: 20px; z-index: 10; }
   #drawer.open { transform: none; }
@@ -169,7 +170,8 @@
   #mForm div:not(.row) > input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
   .kv td { padding: 5px 10px 5px 0; vertical-align: top; } .kv code { word-break: break-all; }
   ol.steps { margin: 0; padding-left: 20px; } ol.steps li { margin-bottom: 8px; }
-  .form { display: grid; grid-template-columns: 170px 1fr; gap: 10px 14px; align-items: start; }
+  .form { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 10px 14px; align-items: start; }
+  .form input:not([type=checkbox]):not([type=radio]):not([type=color]), .form select { max-width: 100%; }
   .form > label { color: var(--muted); padding-top: 7px; }
   .form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chk { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; max-height: 190px; overflow: auto;
@@ -181,7 +183,7 @@
   .msg { padding: 8px 12px; border-radius: 6px; margin-top: 10px; }
   .msg.ok { background: #e6f4ea; color: #1e6b33; font-weight: 400; } .msg.err { background: #fde8e8; color: #9b1c1c; font-weight: 400; }
   iframe.prev { width: 100%; height: 900px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  @media (max-width: 700px) { .form { grid-template-columns: 1fr; } .form > label { padding-top: 0; } }
+  @media (max-width: 700px) { .form { grid-template-columns: minmax(0, 1fr); } .form > label { padding-top: 0; } }
   @media (max-width: 700px) { .two { grid-template-columns: 1fr; } main { padding: 12px; } .ctrl { margin-left: 0; } }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -191,16 +193,9 @@
 <aside id="side" data-dyn></aside>
 <div class="col">
 <header>
-  <h1 data-dyn><span id="pfTitle">Email Security.cloud</span></h1>
-  <nav id="nav">
-    <button data-v="overview" class="on">Overview</button>
-    <div class="dd"><button type="button" class="ddb">Threats <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="threats">Threats</button><button data-v="clicks">Click-time</button><button data-v="auth">Authentication</button></div></div>
-    <div class="dd"><button type="button" class="ddb">Messages <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="search">Message search</button><button data-v="quarantine">Quarantine</button><button data-v="top">Top lists</button></div></div>
-    <button data-v="report">Reports</button>
-  </nav>
+  <h1 data-dyn><small id="pfCrumb"></small><span id="pfTitle"></span></h1>
   <div class="ctrl">
+    <button type="button" id="refBtn" class="hidden" data-dyn></button>
     <select id="tenant" title="Client"></select>
     <select id="dom" title="Domain" class="hidden"><option value="">All domains</option></select>
     <select id="days" title="Period">
@@ -211,10 +206,8 @@
     <select id="dir" title="Direction">
       <option value="all">All directions</option><option value="in">Inbound</option><option value="out">Outbound</option>
     </select>
-    <div class="dd"><button type="button" class="ddb">Settings <span class="car">▾</span></button>
-      <div class="ddm"><button data-v="clients">Clients</button><button data-v="tenants">Email Security tenants</button><button data-v="ses-settings">Symantec Endpoint tenants</button><button data-v="organization">Organisation</button><button data-v="mail">Outgoing mail</button><button data-v="retention">Data retention</button><button data-v="privacy">Privacy</button><button data-v="status">Status</button>
-        <div class="ddsep"></div><div class="ddlbl">Language</div>
-        <button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
+    <div class="dd"><button type="button" class="ddb" title="Language"><span id="langTx" data-not>EN</span> <span class="car">▾</span></button>
+      <div class="ddm" id="langMenu"><button type="button" class="ddl" data-lang="en" data-not>English</button><button type="button" class="ddl" data-lang="hr" data-not>Hrvatski</button>
         <select id="lang" class="hidden" data-not><option value="en">English</option><option value="hr">Hrvatski</option></select></div></div>
   </div>
 </header>
@@ -222,8 +215,8 @@
 <main>
   <div id="setupBar" class="setup-bar hidden" data-dyn></div>
   <div id="banner" class="banner hidden"></div>
-  <div class="grid kpis kpistrip hidden" id="kpis"></div>
-  <div class="grid kpis kpistrip hidden" id="sKpis"></div>
+  <div class="grid kpis kpistrip k8 hidden" id="kpis"></div>
+  <div class="grid kpis kpistrip k7 hidden" id="sKpis"></div>
 
   <section id="v-overview">
     <div class="grid two">
@@ -296,8 +289,9 @@
 
   <section id="v-status" class="hidden">
     <div class="grid two">
-      <div class="card"><h2>Database</h2><div id="stCounts"></div></div>
-      <div class="card"><h2>Collector runs</h2><div class="scroll"><table id="stRuns"></table></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Collection status</h2><div class="scroll"><table id="stAll"></table></div></div>
+      <div class="card" data-esc><h2>Email Security database <span class="muted" id="stTen" data-dyn></span></h2><div id="stCounts"></div></div>
+      <div class="card" data-esc><h2>Email Security collector runs</h2><div class="scroll"><table id="stRuns"></table></div></div>
       <div class="card"><h2>About</h2><p class="muted" id="stAbout" data-dyn></p>
         <button type="button" class="btn sec" id="stSetup">Open setup wizard</button></div>
     </div>
@@ -365,17 +359,17 @@
     <div class="grid two">
       <div class="card">
         <h2>Email Security tenants</h2>
+        <p><button class="btn" id="kNew">New Email Security tenant</button></p>
         <div class="scroll"><table id="kTable"></table></div>
-        <p><button class="btn" id="kNew">New ESC tenant</button></p>
         <p class="muted" id="kKey" style="font-size:12px"></p>
       </div>
-      <div class="card">
-        <h2 id="kTitle">New ESC tenant</h2>
+      <div class="card hidden" id="kCard">
+        <h2 id="kTitle" data-dyn></h2>
         <form id="kForm" class="form" onsubmit="return false" autocomplete="off">
           <label>ID</label><div><input name="id" required placeholder="e.g. acme" pattern="[a-z0-9][a-z0-9-]{1,30}"><div class="muted" style="font-size:12px">lowercase letters, digits, hyphen; cannot be changed</div></div>
           <label>Name</label><input name="name" required placeholder="Company Ltd">
           <label>Client</label><select name="client_id" style="justify-self:start" data-not></select>
-          <label>ESC service user</label><input name="esc_user" placeholder="svc-datafeed-api@client.com" autocomplete="off">
+          <label>Service user</label><input name="esc_user" placeholder="svc-datafeed-api@client.com" autocomplete="off">
           <label>Password</label><div><input name="esc_password" type="password" autocomplete="new-password" placeholder="">
             <div class="muted" style="font-size:12px" id="kPwHint">Stored encrypted (AES-256-GCM). Never displayed.</div></div>
           <label>Own domains</label><input name="own_domains" placeholder="client.com, client.net">
@@ -394,7 +388,7 @@
             <button type="button" class="btn" id="kSave">Save</button>
             <button type="button" class="btn sec" id="kCollect">Collect now</button>
             <button type="button" class="btn danger hidden" id="kDelete">Delete tenant</button>
-            <select id="kReset" title="For the first collection or a cursor reset"><option value="">no reset</option><option value="24">reset 24 h</option><option value="72">reset 3 days</option><option value="168">reset 7 days</option></select>
+            <select id="kReset" title="Collect the last days again"><option value="">new data only</option><option value="24">reset 24 h</option><option value="72">reset 3 days</option><option value="168">reset 7 days</option></select>
           </div>
         </form>
         <div id="kMsg"></div>
@@ -471,7 +465,7 @@
   <section id="v-setup" class="hidden">
     <div class="setup">
       <div class="card su-nav"><h2>Setup</h2><ol id="suSteps" data-dyn></ol>
-        <p class="muted" style="font-size:12px">Everything can be changed later in Settings; this only guides the order.</p></div>
+        <p class="muted" style="font-size:12px">Everything can be changed later in Settings.</p></div>
       <div class="card su-body"><div id="suBody" data-dyn></div>
         <div class="row su-foot"><button type="button" class="btn sec" id="suPrev">Back</button><span style="flex:1"></span>
           <button type="button" class="linkbtn" id="suSkip">Skip setup</button><button type="button" class="btn" id="suNext">Next</button></div></div>
@@ -591,14 +585,13 @@ const HR = {
   "+, showing 500": "+, prikazano 500",
   ", showing {n}": ", prikazano {n}",
   "Action": "Akcija",
-  "Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.": "Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.",
+  "Deleting tenant “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.": "Brisanje klijenta „{id}” trajno briše njegove podatke (poruke, incidente), šifriranu lozinku, kursor feeda, rasporede i spremljene izvještaje. Ne može se poništiti.",
   "Click-time clicks": "Click-time klikovi",
   "File": "Datoteka",
-  "Collection": "Dohvaćanje",
+  "Collection": "Prikupljanje",
   "Inbound messages": "Dolaznih poruka",
   "Inbound": "Dolazno",
   "Domain": "Domena",
-  "ESC user": "ESC korisnik",
   "Encryption master key: {k} (back it up; without it, passwords must be entered again).": "Glavni ključ za šifriranje: {k} (napravite sigurnosnu kopiju; bez njega se lozinke moraju ponovno upisati).",
   "Done: {s}": "Gotovo: {s}",
   "IP / country": "IP / država",
@@ -829,6 +822,7 @@ const HR = {
   "Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.": "Klikovi na prepisane URL-ove iz poruka (Click-time URL Protection). Rizik je ocjena URL-a u trenutku klika; visoki rizik znači da je korisnik pokušao otvoriti sumnjivu stranicu.",
   "Sender domains with SPF/DKIM/DMARC failures or look-alike names": "Domene pošiljatelja s SPF/DKIM/DMARC pogreškama ili sličnim imenom",
   "Database": "Baza",
+  "Email Security collector runs": "Email Security prolazi kolektora", "Email Security database": "Email Security baza podataka",
   "Collector runs": "Pokretanja kolektora",
   "New report": "Novi izvještaj",
   "Last": "Zadnjih",
@@ -862,13 +856,13 @@ const HR = {
   "e.g. acme": "npr. acme",
   "lowercase letters, digits, hyphen; cannot be changed": "mala slova, brojke, crtica; ne mijenja se",
   "Company Ltd": "Naziv d.o.o.",
-  "ESC service user": "ESC servisni korisnik",
+  "Service user": "Servisni korisnik",
   "svc-datafeed-api@client.com": "svc-datafeed-api@klijent.hr",
   "Stored encrypted (AES-256-GCM). Never displayed.": "Sprema se šifrirano (AES-256-GCM). Nikad se ne prikazuje.",
   "Own domains": "Vlastite domene",
   "client.com, client.net": "klijent.hr, klijent.com",
   "Feeds": "Feedovi",
-  "Collection frequency": "Učestalost dohvaćanja",
+  "Collection frequency": "Učestalost prikupljanja",
   "every 5 min": "svakih 5 min",
   "every 30 min": "svakih 30 min",
   "every 60 min": "svakih 60 min",
@@ -876,7 +870,7 @@ const HR = {
   "every 6 hours": "svakih 6 sati",
   "every 12 hours": "svakih 12 sati",
   "every 24 hours": "svaka 24 sata",
-  "Automatic collection is done by the background worker; “manual” = only the Collect now button.": "Automatsko dohvaćanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.",
+  "Automatic collection is done by the background worker; “manual” = only the Collect now button.": "Automatsko prikupljanje radi worker u pozadini; „ručno” = samo gumb Prikupi sada.",
   "Active": "Aktivan",
   "collect data": "prikupljati podatke",
   "Test connection": "Testiraj vezu",
@@ -931,7 +925,14 @@ const HR = {
   "Sender name": "Ime pošiljatelja",
   "Organisation": "Organizacija",
   "Setup": "Postavljanje",
-  "Everything can be changed later in Settings; this only guides the order.": "Sve se kasnije može promijeniti u Postavkama; ovdje se samo vodi redoslijed.",
+  "Cancel": "Odustani", "Continue": "Nastavi", "Next step": "Dalje",
+  "New Email Security tenant": "Novi Email Security tenant",
+  "No Email Security tenants.": "Nema Email Security tenanata.",
+  "not collected yet": "još nije prikupljano",
+  "Credentials": "Vjerodajnica",
+  "new data only": "samo novi podaci",
+  "Collect the last days again": "Ponovno prikupi zadnje dane",
+  "Everything can be changed later in Settings.": "Sve se kasnije može promijeniti u Postavkama.",
   "Back": "Natrag",
   "Skip setup": "Preskoči postavljanje",
   "Finish setup": "Završi postavljanje",
@@ -980,7 +981,7 @@ const HR = {
   "Download the script and run it in PowerShell as an Exchange and application administrator. -WhatIf only shows the changes; run it again without -WhatIf, and with -Remove to undo.": "Preuzmite skriptu i pokrenite je u PowerShellu kao administrator Exchangea i aplikacija. -WhatIf samo prikazuje promjene; zatim je pokrenite bez -WhatIf, a s -Remove za poništavanje.",
   "Enter the Tenant ID and Client ID it prints in Outgoing mail, then Save and test connection. Exchange applies the right within 30 minutes to 2 hours.": "Tenant ID i Client ID koje ispiše upišite u Slanje maila, pa Spremi i testiraj vezu. Exchange pravo primjenjuje za 30 minuta do 2 sata.",
   "Download Setup-WatchpostMailer.ps1": "Preuzmi Setup-WatchpostMailer.ps1",
-  "Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant. Use Test connection, then Collect now.": "Dodajte klijenta (organizaciju za koju su izvještaji), zatim njegov Email Security i/ili Symantec Endpoint tenant. Upotrijebite Testiraj vezu, pa Prikupi sada.",
+  "Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant.": "Dodajte klijenta (organizaciju za koju su izvještaji), zatim njegov Email Security i/ili Symantec Endpoint tenant.",
   "Clients: {c} · Email Security tenants: {e} · Symantec Endpoint tenants: {s}": "Klijenti: {c} · Email Security tenanti: {e} · Symantec Endpoint tenanti: {s}",
   "Email Security tenants": "Email Security tenanti",
   "Symantec Endpoint tenants": "Symantec Endpoint tenanti",
@@ -1079,7 +1080,7 @@ function applyLang() {
       const key = "o" + a; if (!el.dataset[key]) el.dataset[key] = el.getAttribute(a);
       el.setAttribute(a, t(el.dataset[key])); });
   });
-  $("#lang").value = LANG;
+  $("#lang").value = LANG; $("#langTx").textContent = LANG.toUpperCase();
   document.querySelectorAll(".ddl").forEach(b => b.classList.toggle("on", b.dataset.lang === LANG));
 }
 document.querySelectorAll(".ddl").forEach(b => b.onclick = () => { $("#lang").value = b.dataset.lang; $("#lang").onchange(); });
@@ -1098,7 +1099,7 @@ const dt = ts => { if (!ts) return ""; const d = new Date(ts * 1000);
   return LANG === "hr" ? `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}. ${pad(d.getHours())}:${pad(d.getMinutes())}`
     : `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const dday = s => { const [y,m,d] = s.split("-"); return LANG === "hr" ? `${d}.${m}.` : `${+d} ${MON[m - 1]}`; };
-const tag = c => `<span class="tag" style="background:${color(c)}">${esc(t(c))}</span>`;
+const tag = c => `<span class="tag${["Spam", "Clean", "Other"].includes(c) ? " dk" : ""}" style="background:${color(c)}">${esc(t(c))}</span>`;
 const nf = n => (n ?? 0).toLocaleString(LANG === "hr" ? "hr-HR" : "en-GB");
 const rcpt = s => { try { return JSON.parse(s || "[]").join(", "); } catch { return s; } };
 const authCls = v => { v = (v || "").toLowerCase(); return v === "pass" ? "ok" : (v === "fail" ? "bad" : (v === "softfail" ? "warn" : "muted")); };
@@ -1123,7 +1124,37 @@ async function post(path, data) {
   return j;
 }
 const note = (el, text, ok) => { $(el).innerHTML = text ? `<div class="msg ${ok ? "ok" : "err"}">${esc(text)}</div>` : ""; };
-async function api(path, extra) { const r = await fetch(`/api/${path}?${params(extra)}`, { headers: { "X-ESC-Lang": LANG } }); return r.json(); }
+// What the page shows now. An answer that arrives after the user moved on (other page, client, period) is dropped.
+const ctxKey = () => [view, window.CUR_CLIENT, TEN(), $("#days").value, $("#dir").value, $("#dom").value, ($("#sesTen") || {}).value].join("|");
+const KEEP = k => k === true || k === "refresh";   // true: other page of a list; "refresh": automatic refresh, keeps page and filters
+async function getData(url) {
+  const key = ctxKey(), bg = !!window.WP_BG;
+  const r = await fetch(url, { headers: { "X-ESC-Lang": LANG } }), d = await r.json();
+  if (key !== ctxKey()) return new Promise(() => {});
+  if (bg && (!r.ok || d.error)) throw new Error(d.error || `HTTP ${r.status}`);   // the old numbers stay on the screen
+  return d;
+}
+const api = (path, extra) => getData(`/api/${path}?${params(extra)}`);
+// question inside the application (instead of confirm / prompt). typed: text that must be entered. Resolves true / the text, or null.
+function ask(text, o = {}) {
+  return new Promise(done => {
+    const prev = document.activeElement, w = document.createElement("div");
+    w.className = "askw"; w.setAttribute("data-dyn", "");
+    w.innerHTML = `<div class="ask" role="alertdialog" aria-modal="true" aria-label="${esc(text)}"><p>${esc(text)}</p>
+      ${o.typed ? `<label>${esc(o.label || "")} <b class="mono">${esc(o.typed)}</b><input autocomplete="off" spellcheck="false"></label>` : ""}
+      <div class="row"><button type="button" class="btn sec" data-no>${esc(t("Cancel"))}</button><button type="button" class="btn${o.danger ? " danger" : ""}" data-yes>${esc(t(o.ok || "Continue"))}</button></div></div>`;
+    document.body.appendChild(w);
+    const inp = w.querySelector("input"), yes = w.querySelector("[data-yes]"), no = w.querySelector("[data-no]");
+    const end = v => { w.remove(); if (prev && prev.focus) prev.focus(); done(v); };
+    const ok = () => !inp || inp.value.trim() === o.typed;
+    if (inp) { yes.disabled = true; inp.oninput = () => yes.disabled = !ok(); }
+    yes.onclick = () => ok() && end(inp ? inp.value.trim() : true); no.onclick = () => end(null);
+    w.onkeydown = e => { e.stopPropagation(); if (e.key === "Escape") end(null);
+      if (e.key === "Enter" && e.target === inp && ok()) { e.preventDefault(); yes.click(); }
+      if (e.key === "Tab") { const f = [...w.querySelectorAll("input,button:not(:disabled)")], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } };
+    (inp || no).focus();
+  });
+}
 
 const tdx = (v, w) => `<td class="trunc${w ? " w" : ""}" title="${esc(v)}">${esc(v)}</td>`;
 const tdt = ts => `<td class="nw">${dt(ts)}</td>`;
@@ -1184,8 +1215,8 @@ function pager(el, reload) {
   const box = () => typeof el === "string" ? $(el) : el;
   const go = p => { page = p; reload(true); };
   const pg = {
-    q(keep) { if (keep !== true) page = 0; return {limit: PAGE_SIZE, offset: page * PAGE_SIZE}; },
-    slice(rows, keep) { if (keep !== true) page = 0; page = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
+    q(keep) { if (!KEEP(keep)) page = 0; return {limit: PAGE_SIZE, offset: page * PAGE_SIZE}; },
+    slice(rows, keep) { if (!KEEP(keep)) page = 0; page = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
       pg.render(rows.length); return rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE); },
     render(total) {
       const b = box(); if (!b) return;
@@ -1212,13 +1243,13 @@ let FACETS = null, FACETS_KEY = "";
 async function loadFacets() {
   const key = params();
   if (FACETS && FACETS_KEY === key) return FACETS;
-  FACETS_KEY = key; FACETS = await api("facets").catch(() => null) || {verdict: [], action: [], policy: [], none: "~none~"};
+  const F = await api("facets").catch(() => null); FACETS_KEY = key; FACETS = F || {verdict: [], action: [], policy: [], none: "~none~"};
   return FACETS;
 }
 const LISTS = [];
 // msgList({bar, table, pg, count, fetch(filters), pen, empty, after(d)}): fetch gets category/verdict/action/policy + limit/offset
 function msgList(o) {
-  const L = {rows: []};
+  const L = {rows: []}; let seq = 0;
   const bar = $(o.bar);
   bar.innerHTML = `<div class="catpick" data-f="category"></div><div class="catpick" data-f="verdict"></div><div class="catpick" data-f="action"></div><div class="catpick" data-f="policy"></div>
     <div class="dd ddsel box colsel"><button type="button" class="ddb"><span class="tx"></span><span class="car">▾</span></button><div class="ddm"></div></div>`;
@@ -1235,8 +1266,10 @@ function msgList(o) {
     ["verdict", "action", "policy"].forEach(k => { const v = L.f[k].value(); if (v.length) out[k] = v.map(x => x === "" ? F.none : x).join("|"); });
     return out; };
   L.load = async keep => {
-    if (keep !== true) { const F = await loadFacets(); ["verdict", "action", "policy"].forEach(k => L.f[k].setItems(["", ...(F[k] || [])])); }
+    const n = ++seq;
+    if (!KEEP(keep)) { const F = await loadFacets(); ["verdict", "action", "policy"].forEach(k => L.f[k].setItems(["", ...(F[k] || [])])); }
     const d = await o.fetch({...L.filters(), ...pg.q(keep)});
+    if (n !== seq) return d;   // a newer request (changed filter) is on the way
     L.rows = d.rows || [];
     if (o.count) $(o.count).textContent = countTxt(d.total || 0);
     L.draw(); pg.render(d.total || 0);
@@ -1298,8 +1331,8 @@ let recentL = null;
 const loadRecent = keep => recentL.load(keep);
 async function loadOverview(keep) {
   if (keep === true) return loadRecent(true);
-  loadRecent();
-  const [s, ts, qa, qs] = await Promise.all([api("summary"), api("timeseries"),
+  const rec = loadRecent(keep);
+  const [,s, ts, qa, qs] = await Promise.all([rec, api("summary"), api("timeseries"),
     api("quarantine", {kind: "admin", summary: 1}), api("quarantine", {kind: "spam", summary: 1})]);
   renderQWidget(qa, qs);
   const banner = $("#banner");
@@ -1392,10 +1425,13 @@ async function loadAuth(keep) {
   $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoSearch({sender: "@" + tr.dataset.d}));
 }
 
-async function loadStatus() {
+function loadAbout() {
   const v = (BRAND && BRAND.version) || "dev";
   $("#stAbout").innerHTML = `Watchpost ${esc(v)} · Apache License 2.0 · © 2026 Kick IT d.o.o. · <a href="https://github.com/kickit-hr/watchpost" target="_blank" rel="noopener">github.com/kickit-hr/watchpost</a>
     <br><br>${esc(t("A personal side project, provided as-is: no support, no SLA, no warranty or liability (Apache License 2.0, sections 7 and 8)."))}`;
+}
+async function loadStatus() {
+  loadAbout();
   const d = await api("status");
   $("#stCounts").innerHTML = `<dl style="display:grid;grid-template-columns:160px 1fr;gap:4px 12px">` +
     [[t("Messages"), d.counts.message], [t("Incidents"), d.counts.incident], [t("Clicks"), d.counts.click_event], [t("Isolation events"), d.counts.isolation_event], [t("Raw records"), d.counts.raw_event]]
@@ -1474,12 +1510,12 @@ function reportQuery(d) {
   if (d.out_domains) q.out = d.out_domains.join(",");
   return new URLSearchParams(q).toString();
 }
-async function loadReport() {
+async function loadReport(keep) {
   fillSelects();
   $("#rTenant").textContent = $("#tenant").selectedOptions[0] ? `(${$("#tenant").selectedOptions[0].text})` : "";
   const [dm, jobs] = await Promise.all([api("domains"), (await fetch(`/api/jobs?t=${encodeURIComponent(TEN())}`, { headers: { "X-ESC-Lang": LANG } })).json()]);
   DOMAINS = dm;
-  if (!$("#rForm").elements.id.value) { chkList("rIn", dm.inbound, null); chkList("rOut", dm.outbound, null); }
+  if (keep !== "refresh" && !$("#rForm").elements.id.value) { chkList("rIn", dm.inbound, null); chkList("rOut", dm.outbound, null); }
   const per = j => j.period_kind === "prev_week" ? t("previous week") : j.period_kind === "prev_month" ? t("previous month") : t("last {n} days", {n: j.period_days});
   const when = j => j.freq === "daily" ? t("daily at {h}:00", {h: pad(j.hour)}) : j.freq === "weekly" ? t("{d} at {h}:00", {d: WEEKDAYS[j.weekday], h: pad(j.hour)}) : t("day {n} of the month at {h}:00", {n: j.monthday, h: pad(j.hour)});
   const langName = {en: "English", hr: "Hrvatski"};
@@ -1496,14 +1532,14 @@ async function loadReport() {
   $("#rJobs").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
     const j = jobs.jobs.find(x => x.id === +b.dataset.send);
     if (!jobs.mail.configured) return note("#rMsg", t("Sending is not configured (Settings > Outgoing mail)."), false);
-    if (!confirm(t("Send report “{n}” from {s} to: {r}?", {n: j.name, s: jobs.mail.sender, r: j.recipients.join(", ")}))) return;
+    if (!(await ask(t("Send report “{n}” from {s} to: {r}?", {n: j.name, s: jobs.mail.sender, r: j.recipients.join(", ")}), {ok: "Send now"}))) return;
     b.disabled = true; b.textContent = t("sending…");
     const r = await post("/api/jobs/send", {id: j.id}); note("#rMsg", r.error || t("Done: {s}", {s: r.status}), !r.error && !/nije uspjelo|failed/.test(r.status)); loadReport(); });
   const m = jobs.mail;
   $("#rMailInfo").textContent = !m.configured ? t("E-mail sending is not configured; scheduled reports are saved to the reports folder.")
     : m.enabled ? t("Scheduled reports are sent from {s} (HTML in the body, PDF attached).", {s: m.sender})
     : t("Sending from {s} is configured, but automatic sending is disabled (Settings > Outgoing mail). “Send now” works manually.", {s: m.sender});
-  $("#rJobs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm(t("Delete this schedule?"))) return;
+  $("#rJobs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!(await ask(t("Delete this schedule?"), {ok: "Delete", danger: 1}))) return;
     await post("/api/jobs/delete", {id: +b.dataset.del}); loadReport(); });
   $("#rJobs").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editJob(jobs.jobs.find(j => j.id === +b.dataset.edit)));
 }
@@ -1533,7 +1569,7 @@ $("#rSave").onclick = async () => {
   const r = await post("/api/jobs/save", d);
   if (r.error) return note("#rMsg", r.error, false);
   note("#rMsg", t("Schedule “{n}” saved. Next run: {d}.", {n: r.job.name, d: dt(r.job.next_run_at)}), true);
-  resetReportForm(); loadReport();
+  resetReportForm(); loadReport(); if (view === "setup") { await loadSetupStatus(); suRenderNav(); }
 };
 $("#rCancel").onclick = () => { resetReportForm(); note("#rMsg", ""); };
 
@@ -1542,6 +1578,7 @@ let TENANTS = [];
 const everyTxt = m => m === 0 ? t("manual") : m == null ? "5 min" : m < 60 ? `${m} min` : `${m / 60} h`;
 async function loadTenantsList(keep) {
   const d = await (await fetch("/api/tenants", { headers: { "X-ESC-Lang": LANG } })).json();
+  if (!d.tenants) throw new Error(d.error || "error");   // the known list stays
   TENANTS = d.tenants;
   const sel = $("#tenant"), cur = keep || sel.value || (() => { try { return localStorage.getItem("esc-tenant"); } catch { return null; } })();
   sel.innerHTML = TENANTS.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
@@ -1549,45 +1586,50 @@ async function loadTenantsList(keep) {
   sel.classList.toggle("hidden", TENANTS.length < 2);
   return d;
 }
-async function loadTenants() {
-  const [d] = await Promise.all([loadTenantsList(), loadRetentionInfo()]);
-  $("#kForm").elements.retention_days.placeholder = RET ? t("global ({n} days)", {n: RET.values.esc_detail}) : t("global");
+const collectErr = x => /HTTP [45]\d\d|error|greška|failed|missing|nedostaje/i.test(x || "");
+async function loadTenants(mode) {
+  const [d] = await Promise.all([loadTenantsList(), mode === "refresh" ? null : loadRetentionInfo()]);
+  const f = $("#kForm"), id = f.elements.id;
+  f.elements.retention_days.placeholder = RET ? t("global ({n} days)", {n: RET.values.esc_detail}) : t("global");
   $("#kKey").textContent = d.crypto_ok ? t("Encryption master key: {k} (back it up; without it, passwords must be entered again).", {k: d.key_source})
     : t("WARNING: the Python package 'cryptography' is missing, so passwords cannot be saved. Run: python -m pip install -r requirements.txt");
-  $("#kTable").innerHTML = th(["Tenant", "ESC user", "Password", "Collection", "Last collection", ""]) +
-    (TENANTS.map(t => `<tr><td><b>${esc(t.name)}</b><br><span class="muted">${esc(t.id)} · ${esc((window.CLIENT_NAME || {})[t.client_id] || t.client_id || "")}${t.own_domains.length ? " · " + esc(t.own_domains.join(", ")) : ""}${t.active ? "" : " · " + tr("inactive")}</span></td>
-      <td>${esc(t.esc_user || "")}</td><td>${t.has_password ? `<span class="ok">${tr("saved")}</span>` : `<span class="warn">${tr("none")}</span>`}</td>
-      <td>${everyTxt(t.collect_every)}</td><td>${t.running ? tr("running…") : dt(t.last_collect_at)}<br><span class="muted">${esc(t.last_collect_status || "")}</span></td>
-      <td><button class="linkbtn" data-k="${esc(t.id)}">${tr("Edit")}</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("No clients.")}</td></tr>`);
-  $("#kTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => editTenant(TENANTS.find(t => t.id === b.dataset.k)));
-  if (!$("#kForm").elements.id.value && TENANTS.length === 0) newTenant();
+  const sel = TENANTS.find(x => x.id === id.value) || (mode === "refresh" ? null : TENANTS.find(x => x.client_id === window.CUR_CLIENT) || TENANTS[0]);
+  if (sel && sel.id !== id.value) editTenant(sel);
+  if (!sel) { $("#kCard").classList.add("hidden"); id.value = ""; }
+  drawTenants();
+  $("#kCollect").disabled = !!(sel && sel.running);
 }
-function newTenant() {
-  const f = $("#kForm"); f.reset(); f.elements.id.readOnly = false; f.dataset.new = "1";
-  $("#kTitle").textContent = t("New ESC tenant"); f.elements.esc_password.placeholder = ""; f.elements.esc_password.dataset.oplaceholder = ""; f.elements.feeds.value = "all"; f.elements.collect_every.value = "5"; note("#kMsg", "");
-  if (window.fillClientSelect) fillClientSelect(f.elements.client_id, window.CUR_CLIENT);
-  $("#kCollect").disabled = true; $("#kDelete").classList.add("hidden");
+function drawTenants() {
+  const cur = $("#kForm").elements.id.value;
+  $("#kTable").innerHTML = th(["Tenant", "Credentials", "Last collection"]) +
+    (TENANTS.map(x => `<tr class="click" data-k="${esc(x.id)}"${x.id === cur ? ' style="background:#f1f5fb"' : ""}><td><b>${esc(x.name)}</b><br><span class="muted">${esc(x.id)} · ${esc((window.CLIENT_NAME || {})[x.client_id] || x.client_id || "")}${x.active ? "" : " · " + esc(t("inactive"))}</span>
+        ${x.own_domains.length ? `<br><span class="muted">${esc(x.own_domains.join(", "))}</span>` : ""}<br>${window.guideResumeBtn ? guideResumeBtn("esc", x) : ""}<button type="button" class="linkbtn" style="padding:0">${esc(t("Edit"))}</button></td>
+      <td>${x.has_password ? `<span class="ok">${esc(t("saved"))}</span>` : `<span class="warn">${esc(t("none"))}</span>`}<br><span class="muted">${esc(everyTxt(x.collect_every))}</span></td>
+      <td>${x.running ? `<span class="spin">⟳</span> ${esc(t("running…"))}` : esc(dt(x.last_collect_at)) || `<span class="muted">${esc(t("not collected yet"))}</span>`}<br><span class="${collectErr(x.last_collect_status) ? "bad" : "muted"}">${esc(x.last_collect_status || "")}</span></td></tr>`).join("")
+     || `<tr><td colspan="3" class="muted">${esc(t("No Email Security tenants."))}</td></tr>`);
+  $("#kTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { editTenant(TENANTS.find(x => x.id === b.dataset.k)); drawTenants(); });
+  if (window.bindGuideResume) bindGuideResume($("#kTable"));
 }
 function editTenant(t) {
-  const f = $("#kForm"), e = f.elements; f.reset(); f.dataset.new = "";
+  const f = $("#kForm"), e = f.elements; f.reset(); $("#kCard").classList.remove("hidden");
   e.id.value = t.id; e.id.readOnly = true; e.name.value = t.name; e.esc_user.value = t.esc_user || "";
   e.esc_password.dataset.oplaceholder = t.has_password ? "•••••••• (empty = no change)" : "enter password"; e.esc_password.placeholder = tr(e.esc_password.dataset.oplaceholder);
   e.own_domains.value = t.own_domains.join(", "); e.feeds.value = t.feeds.join(", "); e.active.checked = !!t.active;
   e.collect_every.value = String(t.collect_every ?? 5); e.retention_days.value = t.retention_days || "";
   if (window.fillClientSelect) fillClientSelect(e.client_id, t.client_id);
-  $("#kTitle").textContent = tr("Edit: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = false; $("#kDelete").classList.remove("hidden");
+  $("#kTitle").textContent = tr("Edit: {n}", {n: t.name}); note("#kMsg", ""); $("#kCollect").disabled = !!t.running; $("#kDelete").classList.remove("hidden");
 }
 const tenantForm = () => { const e = $("#kForm").elements; return { id: e.id.value.trim().toLowerCase(), name: e.name.value, client_id: e.client_id.value, esc_user: e.esc_user.value,
   esc_password: e.esc_password.value, own_domains: e.own_domains.value, feeds: e.feeds.value, collect_every: +e.collect_every.value, active: e.active.checked ? 1 : 0,
-  retention_days: e.retention_days.value, is_new: $("#kForm").dataset.new === "1" }; };
-$("#kNew").onclick = newTenant;
+  retention_days: e.retention_days.value, is_new: false }; };
+$("#kNew").onclick = () => openGuide({pf: "esc"});
 $("#kDelete").onclick = async () => {
   const id = $("#kForm").elements.id.value;
-  const typed = prompt(t("Deleting client “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.", {id}) + "\n\n" + t("To confirm, type the client ID:"));
+  const typed = await ask(t("Deleting tenant “{id}” permanently removes its data (messages, incidents), encrypted password, feed cursor, schedules and saved reports. This cannot be undone.", {id}), {typed: id, label: t("To confirm, type the tenant ID:"), ok: "Delete tenant", danger: 1});
   if (typed === null) return;
   const r = await post("/api/tenants/delete", { id, confirm: typed.trim() });
   if (r.error) return note("#kMsg", r.error, false);
-  newTenant(); await loadTenants(); await loadDomFilter(); note("#kMsg", t("Client “{id}” has been deleted.", {id}), true);
+  $("#kForm").elements.id.value = ""; await loadTenants(); await loadDomFilter(); note("#kMsg", t("Tenant “{id}” has been deleted.", {id}), true);
 };
 $("#kSave").onclick = async () => {
   const r = await postConfirm("/api/tenants/save", tenantForm()); if (r.cancelled) return;
@@ -1601,7 +1643,8 @@ $("#kTest").onclick = async () => { note("#kMsg", t("Checking connection…"), t
 $("#kCollect").onclick = async () => {
   const r = await post("/api/tenants/collect", { id: $("#kForm").elements.id.value, reset_hours: $("#kReset").value || null });
   note("#kMsg", r.error || r.message + " " + t("The status refreshes in the table."), !r.error);
-  setTimeout(loadTenants, 4000); setTimeout(loadTenants, 15000);
+  const poll = async () => { if (view !== "tenants") return; await loadTenants("refresh"); if (TENANTS.some(x => x.running)) setTimeout(poll, 3000); };
+  setTimeout(poll, 1000);
 };
 $("#tenant").onchange = async () => { try { localStorage.setItem("esc-tenant", TEN()); } catch {}; $("#dom").value = ""; await loadDomFilter(); if (view === "report") resetReportForm(); loaders[view](); };
 
@@ -1647,13 +1690,13 @@ $("#mForm").elements.provider.onchange = mailProv;
 $("#mForm").elements.smtp_security.onchange = e => { const p = $("#mForm").elements.smtp_port; if (["25", "465", "587", ""].includes(p.value)) p.value = {ssl: 465, none: 25}[e.target.value] || 587; };
 $("#mSave").onclick = async () => { if (await saveMail()) note("#mMsg", t("Saved."), true); };
 $("#mTest").onclick = async () => { if (!(await saveMail())) return; note("#mMsg", t("Checking connection…"), true);
-  const r = await post("/api/mail/test", {}); note("#mMsg", r.error || r.message, !r.error && r.ok); };
+  const r = await post("/api/mail/test", {}); note("#mMsg", r.error || r.message, !r.error && r.ok); if (!r.error && r.ok) suAdvance("mail"); };
 $("#mSend").onclick = async () => { const to = $("#mTo").value.trim(); if (!to) return note("#mMsg", t("Enter an address for the test message."), false);
   if (!(await saveMail())) return; note("#mMsg", t("sending…"), true);
   const r = await post("/api/mail/test", { to }); note("#mMsg", r.error || r.message, !r.error && r.ok); };
 $("#mCertGen").onclick = async () => {
   const has = !!(MAIL && MAIL.cert);
-  if (has && !confirm(t("The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?"))) return;
+  if (has && !(await ask(t("The new certificate replaces the existing one. Sending via M365 works only after you upload the new .cer to the Entra app (Certificates & secrets). Continue?"), {danger: 1}))) return;
   $("#mCertGen").disabled = true; note("#mCertMsg", t("working…"), true);
   const r = await post("/api/mail/cert", { replace: has });
   $("#mCertGen").disabled = false;
@@ -1680,7 +1723,6 @@ function setupBar() {
     $("#suBack").onclick = () => goView("setup"); }
 }
 const goView = v => { closeMenus(); (window.goto || (x => { show(x); loaders[x](); }))(v); };
-const suBtn = (label, v) => `<button type="button" class="btn sec" data-suv="${v}">${esc(t(label))}</button>`;
 const suState = k => SETUP && SETUP.steps[k] ? SETUP.steps[k] : {};
 function suRenderNav() {
   $("#suSteps").innerHTML = SU.map((k, i) => `<li data-i="${i}" class="${i === SU_STEP ? "cur" : ""} ${suState(k).done ? "done" : ""}">
@@ -1696,7 +1738,20 @@ async function suRunChecks() {
   SU_CHECKS = null; suRender();
   SU_CHECKS = await post("/api/setup/check", {}); await loadSetupStatus(); suRender();
 }
+// The form of a settings page is moved into the setup step (and back when the step or the page changes).
+function suEmbed(v) {
+  const g = $("#v-" + v).firstElementChild; if (!g) return;
+  g.dataset.home = "v-" + v; $("#suHost").appendChild(g); loaders[v]();
+}
+function suRestore() { document.querySelectorAll("[data-home]").forEach(g => { document.getElementById(g.dataset.home).appendChild(g); delete g.dataset.home; }); }
+async function suAdvance(from) {   // called after a successful save
+  if (view !== "setup" || SU[SU_STEP] !== from) return;
+  await loadSetupStatus(); if (SU_STEP < SU.length - 1) SU_STEP++;
+  suRender(); window.scrollTo(0, 0);
+}
+window.suAdvance = suAdvance;
 function suRender() {
+  suRestore();
   const k = SU[SU_STEP], st = suState(k);
   let h = `<h2>${SU_STEP + 1}. ${esc(t(SU_TITLE[k]))}</h2>`;
   if (k === "environment") {
@@ -1706,13 +1761,13 @@ function suRender() {
   } else if (k === "organization") {
     h += `<p class="muted">${esc(t("Your name, logo and colour appear in the console, in reports and in report e-mails."))}</p>
       <p>${st.done ? esc(t("Organisation: {n}", {n: st.name})) + (st.logo ? " · " + esc(t("logo uploaded")) : " · " + esc(t("no logo yet"))) : esc(t("Not set yet."))}</p>
-      ${suBtn("Open Organisation settings", "organization")}`;
+      <div id="suHost"></div>`;
   } else if (k === "mail") {
     const cmd = `.\\Setup-WatchpostMailer.ps1 -Mailbox ${SU_MAIL.sender || "reports@example.com"} -CertFile .\\watchpost-mailer.cer -WhatIf`;
     h += `<p class="muted">${esc(t("Reports can be sent by SMTP or Microsoft 365 (Graph). You can skip this and only download reports from the console."))}</p>
       <p>${st.done ? esc(t("Configured: {p}", {p: st.provider.toUpperCase()})) + " · " + esc(t(st.enabled ? "automatic sending on" : "automatic sending off"))
         : esc(t(st.skipped ? "Skipped." : "Not set yet."))}</p>
-      <div class="row" style="gap:8px">${suBtn("Open Outgoing mail", "mail")}${st.done || st.skipped ? "" : `<button type="button" class="btn sec" id="suMailSkip">${esc(t("Skip, no e-mail"))}</button>`}</div>
+      ${st.done || st.skipped ? "" : `<p><button type="button" class="btn sec" id="suMailSkip">${esc(t("Skip, no e-mail"))}</button></p>`}<div id="suHost"></div>
       <h3 style="margin-top:18px">${esc(t("Microsoft 365: preparation script"))}</h3>
       <ol class="steps"><li>${esc(t("Generate the certificate in Outgoing mail and download the .cer."))}</li>
         <li>${esc(t("Download the script and run it in PowerShell as an Exchange and application administrator. -WhatIf only shows the changes; run it again without -WhatIf, and with -Remove to undo."))}</li>
@@ -1720,21 +1775,23 @@ function suRender() {
       <div class="su-cmd">${esc(cmd)}</div>
       <p><a href="/tools/Setup-WatchpostMailer.ps1" download>${esc(t("Download Setup-WatchpostMailer.ps1"))}</a></p>`;
   } else if (k === "tenants") {
-    h += `<p class="muted">${esc(t("Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant. Use Test connection, then Collect now."))}</p>
+    h += `<p class="muted">${esc(t("Add a client (the organisation the reports are for), then its Email Security and/or Symantec Endpoint tenant."))}</p>
       <p>${esc(t("Clients: {c} · Email Security tenants: {e} · Symantec Endpoint tenants: {s}", {c: st.clients || 0, e: st.esc || 0, s: st.ses || 0}))}</p>
-      <div class="row" style="gap:8px">${suBtn("Clients", "clients")}${suBtn("Email Security tenants", "tenants")}${suBtn("Symantec Endpoint tenants", "ses-settings")}</div>`;
+      <div id="suHost"></div>`;
   } else {
     h += `<p class="muted">${esc(t("Schedule a weekly or monthly report per client: period, format, language, recipients."))}</p>
-      <p>${st.done ? esc(t("Report schedules: {n}", {n: st.jobs})) : esc(t("Not set yet."))}</p>${suBtn("Open Reports", "report")}`;
+      <p>${st.done ? esc(t("Report schedules: {n}", {n: st.jobs})) : esc(t("Not set yet."))}</p><div id="suHost"></div>`;
   }
   $("#suBody").innerHTML = h;
-  $("#suBody").querySelectorAll("[data-suv]").forEach(b => b.onclick = () => goView(b.dataset.suv));
+  if (k === "organization" || k === "mail") suEmbed(k);
+  else if (k === "tenants") suEmbed("add");
+  else if (k === "reports" && (st.done || suState("tenants").done)) suEmbed("report");
   if ($("#suRecheck")) $("#suRecheck").onclick = suRunChecks;
   if ($("#suPdf")) $("#suPdf").onclick = async () => { $("#suPdf").disabled = true; note("#suPdfMsg", t("Creating PDF…"), true);
     const r = await post("/api/setup/pdf-test", {}); $("#suPdf").disabled = false; note("#suPdfMsg", r.ok ? t(r.detail.replace(/\(\d+ KB\)/, "").trim()) : r.detail || r.error, !!r.ok); };
-  if ($("#suMailSkip")) $("#suMailSkip").onclick = async () => { const r = await post("/api/setup/mark", {key: "mail_skipped", value: true}); SETUP = r.setup; suRender(); };
+  if ($("#suMailSkip")) $("#suMailSkip").onclick = async () => { const r = await post("/api/setup/mark", {key: "mail_skipped", value: true}); SETUP = r.setup; suAdvance("mail"); };
   $("#suPrev").disabled = SU_STEP === 0;
-  $("#suNext").textContent = t(SU_STEP === SU.length - 1 ? "Finish setup" : "Next");
+  $("#suNext").textContent = t(SU_STEP === SU.length - 1 ? "Finish setup" : "Next step");
   $("#suSkip").classList.toggle("hidden", !!(SETUP && SETUP.done));
   suRenderNav();
 }
@@ -1751,7 +1808,7 @@ async function suFinish() {
 }
 $("#suPrev").onclick = () => { if (SU_STEP > 0) { SU_STEP--; suRender(); } };
 $("#suNext").onclick = () => { if (SU_STEP < SU.length - 1) { SU_STEP++; suRender(); } else suFinish(); };
-$("#suSkip").onclick = () => { if (confirm(t("Skip the setup wizard? You can open it again under Settings › Status."))) suFinish(); };
+$("#suSkip").onclick = async () => { if (await ask(t("Skip the setup wizard? You can open it again under Settings › Status."), {ok: "Skip setup"})) suFinish(); };
 $("#stSetup").onclick = () => { SU_STEP = 0; SU_CHECKS = null; goView("setup"); };
 
 // ---------------- Organisation (white-label: name, logo, colour) ----------------
@@ -1799,7 +1856,7 @@ $("#oSave").onclick = async () => {
   const e = $("#oForm").elements, body = {}; ["org_name", "org_url", "primary", "footer", "sender_name"].forEach(k => body[k] = e[k].value);
   const r = await post("/api/branding/save", body);
   if (r.error) return note("#oMsg", r.error, false);
-  applyBranding(r.branding); loadOrganization(); note("#oMsg", t("Saved."), true);
+  applyBranding(r.branding); loadOrganization(); note("#oMsg", t("Saved."), true); suAdvance("organization");
 };
 $("#oDefaults").onclick = () => { const e = $("#oForm").elements; if (!BRAND) return;
   Object.entries(BRAND.defaults).forEach(([k, v]) => { if (e[k]) e[k].value = v; }); e.primary_pick.value = BRAND.defaults.primary; oPreview(); };
@@ -1817,7 +1874,7 @@ $("#oFile").onchange = () => {
   rd.readAsDataURL(f);
 };
 $("#oLogoDel").onclick = async () => {
-  if (!confirm(t("Remove the logo? Reports will show the organisation name instead."))) return;
+  if (!(await ask(t("Remove the logo? Reports will show the organisation name instead."), {ok: "Remove logo", danger: 1}))) return;
   const r = await post("/api/branding/logo/delete", {});
   if (r.error) return note("#oLogoMsg", r.error, false);
   applyBranding(r.branding); oPreview(); note("#oLogoMsg", t("Logo removed."), true);
@@ -1837,7 +1894,7 @@ async function loadRetention() {
 async function postConfirm(url, body) {
   let r = await post(url, body);
   if (r.error && r.confirm) {
-    if (!confirm(t("Retention was shortened: data older than the new limit will be deleted now. This cannot be undone. Continue?"))) return { cancelled: true };
+    if (!(await ask(t("Retention was shortened: data older than the new limit will be deleted now. This cannot be undone. Continue?"), {danger: 1}))) return { cancelled: true };
     r = await post(url, Object.assign({}, body, { confirm_shrink: true }));
   }
   return r;
@@ -1877,7 +1934,7 @@ $("#pvExport").onclick = () => { const q = $("#pvForm").elements.q.value.trim();
 $("#pvDelete").onclick = async () => {
   const q = $("#pvForm").elements.q.value.trim(); if (!q) return;
   const scope = $("#pvForm").elements.scope.selectedOptions[0].text;
-  const typed = prompt(t("Permanently delete all data about “{q}” ({scope})? Daily counts stay. This cannot be undone.", {q, scope}) + "\n\n" + t("To confirm, type the address or user name again:"));
+  const typed = await ask(t("Permanently delete all data about “{q}” ({scope})? Daily counts stay. This cannot be undone.", {q, scope}), {typed: q, label: t("To confirm, type the address or user name again:"), ok: "Delete", danger: 1});
   if (typed === null) return;
   const r = await post("/api/privacy/delete", {c: pvScope(), q, confirm: typed.trim()});
   if (r.error) return note("#pvMsg", r.error, false);
@@ -1890,13 +1947,13 @@ const loaders = { overview: loadOverview, threats: loadThreats, search: loadSear
                   report: loadReport, tenants: loadTenants, mail: loadMail, retention: loadRetention, privacy: loadPrivacy,
                   organization: loadOrganization, setup: loadSetup };
 // subpages other than the overview load the KPI tiles too (not when only the page of a list changes)
-ESC_KPI_VIEWS.filter(v => v !== "overview").forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { if (a[0] !== true) loadKpis().catch(() => {}); return f(...a); }; });
+ESC_KPI_VIEWS.filter(v => v !== "overview").forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { const k = a[0] !== true ? loadKpis() : null;
+  if (a[0] !== "refresh") { if (k) k.catch(() => {}); return f(...a); } return Promise.all([k, f(...a)]); }; });
 function show(v) {
-  view = v;
+  view = v; if (v !== "setup") suRestore();
   if (typeof setupBar === "function" && $("#setupBar")) setTimeout(setupBar);
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
   document.querySelectorAll("header button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  document.querySelectorAll("header .dd").forEach(d => d.querySelector(".ddb").classList.toggle("on", !!d.querySelector("button[data-v].on")));
   if (v !== "overview") $("#banner").classList.add("hidden");
   $("#kpis").classList.toggle("hidden", !ESC_KPI_VIEWS.includes(v));
   $("#kpis").querySelectorAll(".kpi").forEach((el, i) => el.classList.toggle("cur", el.dataset.i !== undefined && KPI_TARGETS[i] === v));
@@ -2002,7 +2059,7 @@ $("#lang").onchange = () => {
   applyLang(); relabelCats(); fillSelects();
   $("#rSave").textContent = t($("#rSave").dataset.edit ? "Save changes" : "Save and schedule");
   if (!$("#rForm").elements.id.value) $("#rForm").elements.lang.value = LANG;
-  const e = $("#kForm").elements; if (e.id.readOnly) { const k = TENANTS.find(x => x.id === e.id.value); if (k) $("#kTitle").textContent = t("Edit: {n}", {n: k.name}); } else $("#kTitle").textContent = t("New ESC tenant");
+  const e = $("#kForm").elements; if (e.id.readOnly) { const k = TENANTS.find(x => x.id === e.id.value); if (k) $("#kTitle").textContent = t("Edit: {n}", {n: k.name}); }
   $("#drawer").classList.remove("open"); note("#rMsg", ""); note("#kMsg", ""); closeMenus();
   loadDomFilter(); loaders[view]();
 };
@@ -2023,5 +2080,7 @@ document.addEventListener("DOMContentLoaded", () => (window.ME_READY || Promise.
 <script src="platforms.js"></script>
 <script src="ses-report.js"></script>
 <script src="auth.js"></script>
+<script src="guide.js"></script>
+<script src="refresh.js"></script>
 </body>
 </html>

@@ -148,7 +148,7 @@ Object.assign(HR, {
   "no": "ne",
   "Region": "Regija",
   "From the console: Integration › Client Applications › ⋯ › Client Secret. Stored encrypted.": "Iz konzole: Integration › Client Applications › ⋯ › Client Secret. Sprema se šifrirano.",
-  "Collection": "Dohvaćanje",
+  "Collection": "Prikupljanje",
   "Lucene filter": "Lucene filtar",
   "empty = all events": "prazno = svi događaji",
   "Note": "Napomena",
@@ -195,7 +195,7 @@ Object.assign(HR, {
   "dev.": "uređ.",
   "Clients are added in Settings › Clients.": "Klijenti se dodaju u Postavke › Klijenti.",
   "Running": "U tijeku",
-  "events fetched": "događaja dohvaćeno",
+  "events fetched": "događaja prikupljeno",
   "new": "novih",
   "requests": "zahtjeva",
   "window": "prozor",
@@ -223,7 +223,15 @@ Object.assign(HR, {
   "Message": "Poruka sustava",
   "Disposition": "Ishod",
   "Reports currently cover Email Security.cloud only.": "Izvještaji su zasad samo za Email Security.cloud.",
-  "New ESC tenant": "Novi ESC tenant",
+  "Collapse": "Skupi", "Expand": "Proširi", "Menu": "Izbornik",
+  "Add client or tenant": "Dodaj klijenta ili tenant",
+  "Data is current": "Podaci su aktualni", "No recent data": "Nema novih podataka", "Collection failed": "Prikupljanje nije uspjelo",
+  "{p}: collection failed": "{p}: prikupljanje nije uspjelo", "{p}: no recent data": "{p}: nema novih podataka", "{p}: tenant without credentials": "{p}: tenant bez vjerodajnice", "{p}: collection is switched off": "{p}: prikupljanje je isključeno",
+  "Some data could not be loaded.": "Dio podataka nije učitan.", "Check →": "Provjeri →", "Connect →": "Spoji →",
+  "{p} is not connected and is not part of this status.": "{p} nije spojen i nije uključen u ovo stanje.",
+  "Incomplete data": "Nepotpuni podaci", "the status cannot be confirmed": "stanje se ne može potvrditi", "only {p}": "samo {p}",
+  "Collection status": "Stanje prikupljanja", "Frequency": "Učestalost", "Status": "Status", "failed": "nije uspjelo", "current": "aktualno", "late": "kasni", "no credentials": "bez vjerodajnice",
+  "Automatic collection": "Automatsko prikupljanje",
   "Email Security tenants": "Email Security tenanti",
   "Symantec Endpoint tenants": "Symantec Endpoint tenanti",
   "Description": "Opis",
@@ -250,6 +258,7 @@ Object.assign(HR, {
   "Client and its tenants": "Klijent i njegovi tenanti",
   "Tenants": "Tenanti",
   "Clients are defined in Settings › Clients; here a tenant is linked to one client.": "Klijenti se definiraju u Postavke › Klijenti; tenant se ovdje veže uz jednog klijenta.",
+  "No tenants.": "Nema tenanata.",
   "No SES tenants.": "Nema SES tenanata.",
   "Changes saved.": "Izmjene su spremljene."
 });
@@ -269,30 +278,28 @@ const STATE = {1: "New", 2: "In progress", 3: "On hold", 4: "Resolved", 5: "Clos
 const PRIO = {1: "Low", 2: "Medium", 3: "High"};
 const ago = ts => { if (!ts) return ""; const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
   return m < 1 ? t("just now") : m < 60 ? t("{n} min ago", {n: m}) : m < 2880 ? t("{n} h ago", {n: Math.round(m / 60)}) : t("{n} d ago", {n: Math.round(m / 1440)}); };
-const sesApi = async (p, extra) => { const r = await fetch(`/api/ses/${p}?${params({s: SES_T(), c: CUR || "", ...(extra || {})})}`, { headers: { "X-ESC-Lang": LANG } }); return r.json(); };
+const sesApi = (p, extra) => getData(`/api/ses/${p}?${params({s: SES_T(), c: CUR || "", ...(extra || {})})}`);
 const goto = v => { show(v); loaders[v](); };
 window.goto = goto;
 
 // ---------------- platforms and views ----------------
 const ESC_VIEWS = ["overview", "threats", "clicks", "auth", "search", "quarantine", "top"];
-// A shared page opened from a platform menu (Reports from Email Security, Settings items from Symantec Endpoint)
-// keeps that platform's menu; opened from the sidebar or the Settings menu on the right it is the shared page.
-let NAV_CTX = null;
-const setCtx = (v, pf) => { NAV_CTX = pf ? {v, pf} : null; };
-const PF_OF = v => NAV_CTX && NAV_CTX.v === v ? NAV_CTX.pf : ESC_VIEWS.includes(v) ? "esc" : v.startsWith("ses-") && v !== "ses-settings" ? "ses" : v === "home" ? "all"
-  : v === "report" ? "reports" : "settings";
-const basePf = v => { const c = NAV_CTX; NAV_CTX = null; const r = PF_OF(v); NAV_CTX = c; return r; };
+// The whole navigation is in the sidebar and is the same on every page: [view, label, who may see it]
+const MENU = [
+  {id: "all", v: "home", ic: "⌂", title: "All platforms"},
+  {id: "esc", v: "overview", ic: "ES", title: "Email Security.cloud", sub: [["overview", "Overview"], ["threats", "Threats"], ["clicks", "Click-time"], ["auth", "Authentication"],
+    ["search", "Message search"], ["quarantine", "Quarantine"], ["top", "Top lists"]]},
+  {id: "ses", v: "ses-overview", ic: "EP", title: "Symantec Endpoint", sub: [["ses-overview", "Overview"], ["ses-events", "Events"], ["ses-incidents", "Incidents"], ["ses-devices", "Devices"]]},
+  {id: "cbx", ic: "CB", title: "Symantec CBX", off: true},
+  {id: "reports", v: "report", ic: "▤", title: "Reports"},
+  {id: "settings", v: "clients", ic: "⚙", title: "Settings", sub: [["add", "Add client or tenant", "full"], ["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"],
+    ["organization", "Organisation", "admin"], ["mail", "Outgoing mail", "admin"], ["retention", "Data retention", "admin"], ["privacy", "Privacy", "full"], ["users", "Users", "full"], ["status", "Status"]]}];
+const PF_OF = v => (MENU.find(m => m.v === v || (m.sub || []).some(x => x[0] === v)) || MENU[MENU.length - 1]).id;
 const PERIOD_VIEWS = [...ESC_VIEWS, "home", "ses-overview", "ses-events", "ses-incidents"];
-const TITLE = {all: "All platforms", esc: "Email Security.cloud", ses: "Symantec Endpoint", reports: "Reports", settings: "Settings"};
-// an entry [view, label] is a button, [label, [[view, label], ...]] a drop-down menu (same as Threats / Messages)
-const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["Threats", [["ses-events", "Events"], ["ses-incidents", "Incidents"]]], ["ses-devices", "Devices"],
-    ["Settings", [["ses-settings", "Symantec Endpoint tenants"], ["clients", "Clients"], ...(loaders.retention ? [["retention", "Data retention"]] : [])]]],
-  reports: [["report", "Reports"]],
-  settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
-    ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["users", "Users"], ["status", "Status"]]};
+const pageTitle = v => { const m = MENU.find(x => x.id === PF_OF(v)), s = (m.sub || []).find(x => x[0] === v);
+  return {group: m.sub ? m.title : "", page: v === "setup" ? "Setup" : s ? s[1] : m.title}; };
 let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "users", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);
@@ -302,73 +309,68 @@ window.fillClientSelect = (sel, val) => { sel.innerHTML = CLIENTS.map(c => `<opt
   sel.value = CLIENTS.some(c => c.id === val) ? val : (CUR || (CLIENTS[0] || {}).id || ""); };
 Object.defineProperty(window, "CUR_CLIENT", { get: () => CUR });
 
-// the existing ESC menu gets a platform tag; new buttons go into the same <nav>
-[...$("#nav").children].forEach(el => el.dataset.pf = "esc");
-$("#nav > button[data-v=report]").onclick = () => { setCtx("report", "esc"); closeMenus(); goto("report"); };
-document.querySelectorAll(".ctrl .ddm button[data-v]").forEach(b => b.onclick = () => { setCtx(); closeMenus(); goto(b.dataset.v); });
-const navExtra = document.createElement("span");
-navExtra.id = "navPf"; navExtra.style.display = "contents"; navExtra.setAttribute("data-dyn", "");
-$("#nav").appendChild(navExtra);
-
-window.updateTitle = () => { document.title = t(TITLE[PF]) + " · " + ((window.BRAND && window.BRAND.display_name) || "Watchpost"); };
+window.updateTitle = () => { const p = pageTitle(view); document.title = (p.group ? t(p.group) + " › " : "") + t(p.page) + " · " + ((window.BRAND && window.BRAND.display_name) || "Watchpost"); };
 function renderNav() {
-  [...$("#nav").children].forEach(el => { if (el.dataset.pf === "esc") el.classList.toggle("hidden", PF !== "esc"); });
-  const btn = ([v, l]) => `<button data-v="${v}" class="${v === view ? "on" : ""}">${esc(t(l))}</button>`;
-  navExtra.innerHTML = (NAV[PF] || []).map(e => Array.isArray(e[1])
-    ? `<div class="dd"><button type="button" class="ddb${e[1].some(x => x[0] === view) ? " on" : ""}">${esc(t(e[0]))} <span class="car">▾</span></button><div class="ddm">${e[1].map(btn).join("")}</div></div>`
-    : btn(e)).join("");
-  navExtra.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { const v = b.dataset.v;
-    setCtx(); const own = PF_OF(v); setCtx(v, ["esc", "ses"].includes(PF) && own !== PF ? PF : null); closeMenus(); goto(v); });
-  navExtra.querySelectorAll(".ddb").forEach(b => b.onclick = () => { const d = b.parentElement; closeMenus(d); d.classList.toggle("open"); });
-  $("#pfTitle").textContent = t(TITLE[PF]);
+  const p = pageTitle(view);
+  $("#pfCrumb").textContent = p.group ? t(p.group) : ""; $("#pfTitle").textContent = t(p.page);
   updateTitle();
 }
-
-function sideItem(v, ic, cls, title, sub, dot, off) {
-  return `<button class="it${off ? " off" : ""}${!off && PF_OF(view) === basePf(v) ? " on" : ""}" ${off ? "disabled" : `data-go="${v}"`}>
-    <span class="ic ${cls}">${ic}</span><span class="tx"><b>${esc(t(title))}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${dot || ""}</button>`;
+// groups are open until the user closes them; moving between pages never changes the menu
+let CLOSED = []; try { CLOSED = JSON.parse(localStorage.getItem("wp-nav-closed") || "[]"); } catch {}
+const setClosed = (id, on) => { CLOSED = CLOSED.filter(x => x !== id); if (on) CLOSED.push(id); try { localStorage.setItem("wp-nav-closed", JSON.stringify(CLOSED)); } catch {} };
+const RIGHT = {admin: " data-admin", full: " data-full"};
+function sideItem(m, sub, dot) {
+  const here = PF_OF(view) === m.id, open = m.sub && !CLOSED.includes(m.id), own = here && (!m.sub || !open);
+  return `<div class="nv"><div class="nr"><button type="button" class="it${m.off ? " off" : ""}${own ? " on" : here ? " in" : ""}" ${m.off ? "disabled" : `data-go="${m.v}"`}${own ? ' aria-current="page"' : ""}>
+    <span class="ic ${m.id === "esc" || m.id === "ses" ? m.id : m.id === "cbx" ? "cbx" : ""}">${m.ic}</span><span class="tx"><b>${esc(t(m.title))}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${dot || ""}</button>
+    ${m.sub ? `<button type="button" class="tg" data-tg="${m.id}" aria-expanded="${!!open}" title="${esc(t(open ? "Collapse" : "Expand"))}: ${esc(t(m.title))}">${open ? "▾" : "▸"}</button>` : ""}</div>
+    ${open ? `<div class="sb">${m.sub.map(([v, l, r]) => `<button type="button" class="${v === view || (v === "status" && view === "setup") ? "on" : ""}" data-go="${v}"${RIGHT[r] || ""}${v === view ? ' aria-current="page"' : ""}>${esc(t(l))}</button>`).join("")}</div>` : ""}</div>`;
 }
+// newest successful data per platform: "ok" = fresh for its collection frequency, "warn" = late, "bad" = failed
+const freshFor = every => every === 0 ? 24 * 3600 : Math.max(3 * 3600, (every || 15) * 120);
+const escState = x => !x.active ? "off" : !x.esc_user || !x.has_password ? "none" : escBad(x) ? "bad" : x.last_collect_at && Date.now() / 1000 - x.last_collect_at < freshFor(x.collect_every) ? "ok" : "warn";
+const sesState = x => { const k = x.config || {}; return k.enabled === 0 ? "off" : !k.configured ? "none" : k.last_collect_at && !(k.last_ok_at >= k.last_collect_at) ? "bad"
+  : k.last_ok_at && Date.now() / 1000 - k.last_ok_at < freshFor(k.collect_every) ? "ok" : "warn"; };
 const escBad = x => x.last_collect_status && /greška|error|401|403|mrežna|network/i.test(x.last_collect_status);
-function worstDot(items) {
-  if (!items.length) return "";
-  const lvl = items.map(x => x.bad ? 2 : x.ok ? 0 : 1).reduce((a, b) => Math.max(a, b), 0);
-  return `<span class="dot ${["ok", "warn", "bad"][lvl]}"></span>`;
+function worstDot(states) {
+  const s = states.filter(x => x !== "none" && x !== "off"); if (!s.length) return "";
+  const w = s.includes("bad") ? "bad" : s.includes("warn") ? "warn" : "ok";
+  return `<span class="dot ${w}" title="${esc(t({ok: "Data is current", warn: "No recent data", bad: "Collection failed"}[w]))}"></span>`;
 }
+const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // unchanged menu is not redrawn (keeps the focus)
 function renderSide() {
-  const now = Date.now() / 1000, e = escOfClient(), ss = sesOfClient().filter(x => x.config && x.config.configured);
-  const escDot = worstDot(e.filter(x => x.esc_user).map(x => ({bad: escBad(x), ok: x.last_collect_at && now - x.last_collect_at < 3 * 3600})));
-  const sesDot = worstDot(ss.map(x => ({bad: x.config.last_collect_status && !x.config.last_ok_at, ok: x.config.last_ok_at && now - x.config.last_ok_at < 3 * 3600})));
+  const e = escOfClient(), ss = sesOfClient().filter(x => x.config && x.config.configured);
   const lastE = Math.max(0, ...e.map(x => x.last_collect_at || 0)), lastS = Math.max(0, ...ss.map(x => x.config.last_collect_at || 0));
   const side = $("#side");
   if (!side.dataset.built) {
     const B = window.BRAND, logoSrc = B && B.logo.custom ? `/branding/logo?v=${B.logo.version}` : "watchpost-logo.svg";
-    side.innerHTML = `<div class="logo"><img src="${esc(logoSrc)}" alt=""><span class="brand" title="${esc((B && B.display_name) || "Watchpost")}">${esc((B && B.display_name) || "Watchpost")}</span></div>
-      <div class="grp" data-l="Client"></div><div class="tsel" id="sideTen"><select id="clientSel"></select><div class="one hidden" id="sideTenOne"></div></div>
-      <div class="grp" data-l="Overview"></div><div id="sideA"></div>
-      <div class="grp" data-l="Platforms"></div><div id="sideB"></div>
-      <div class="grp" data-l="Shared"></div><div id="sideC"></div>
-      <div class="spacer"></div><div id="sideD"></div>`;
+    side.innerHTML = `<div class="logo"><img src="${esc(logoSrc)}" alt=""><span class="brand" title="${esc((B && B.display_name) || "Watchpost")}">${esc((B && B.display_name) || "Watchpost")}</span>
+        <button type="button" id="sideTg" aria-controls="sideNav" aria-expanded="false">☰</button></div>
+      <div class="tsel" id="sideTen"><div class="grp"></div><select id="clientSel"></select><div class="one hidden" id="sideTenOne"></div></div>
+      <nav id="sideNav"></nav>`;
     side.dataset.built = "1";
-    side.addEventListener("click", ev => { const b = ev.target.closest("[data-go]"); if (!b) return; setCtx(); goto(b.dataset.go); });
+    side.addEventListener("click", ev => {
+      const g = ev.target.closest("[data-tg]"), b = ev.target.closest("[data-go]");
+      if (g) { setClosed(g.dataset.tg, !CLOSED.includes(g.dataset.tg)); renderSide(); const n = side.querySelector(`[data-tg="${g.dataset.tg}"]`); if (n) n.focus(); return; }
+      if (b) { side.classList.remove("open"); $("#sideTg").setAttribute("aria-expanded", "false"); goto(b.dataset.go); }
+    });
+    $("#sideTg").onclick = () => $("#sideTg").setAttribute("aria-expanded", side.classList.toggle("open"));
     $("#clientSel").onchange = () => setClient($("#clientSel").value);
   }
-  side.querySelectorAll(".grp").forEach(g => g.textContent = t(g.dataset.l));
+  $("#sideTg").title = t("Menu"); $("#clientSel").title = t("Client");
+  side.querySelector(".grp").textContent = t("Client");
   const many = CLIENTS.length > 1, c = cl();
-  $("#clientSel").innerHTML = CLIENTS.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(""); if (CUR) $("#clientSel").value = CUR;
+  setHtml($("#clientSel"), CLIENTS.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")); if (CUR) $("#clientSel").value = CUR;
   $("#clientSel").classList.toggle("hidden", !many);
   $("#sideTenOne").classList.toggle("hidden", many);
-  $("#sideTenOne").textContent = c ? c.name : "";
+  $("#sideTenOne").textContent = c ? c.name : t("No clients.");
   const sub = (n, last, on) => !on ? t("not connected") : (n > 1 ? t("{n} tenants", {n}) + (last ? " · " : "") : "") + (last ? t("last: {x}", {x: ago(last)}) : "");
-  $("#sideA").innerHTML = sideItem("home", "⌂", "", "All platforms", t("summary"));
-  $("#sideB").innerHTML =
-    sideItem("overview", "ES", "esc", "Email Security.cloud", sub(e.length, lastE, e.some(x => x.esc_user)), escDot) +
-    sideItem("ses-overview", "EP", "ses", "Symantec Endpoint", sub(ss.length, lastS, ss.length > 0), sesDot) +
-    sideItem("", "CB", "cbx", "Symantec CBX", "Carbon Black", `<span class="soon">${esc(t("soon"))}</span>`, true);
-  $("#sideC").innerHTML = sideItem("report", "▤", "", "Reports", "");
-  $("#sideD").innerHTML = sideItem("clients", "⚙", "", "Settings", t("clients, API, sending"));
+  const info = {esc: [sub(e.length, lastE, e.some(x => x.esc_user)), worstDot(e.map(escState))], ses: [sub(ss.length, lastS, ss.length > 0), worstDot(ss.map(sesState))],
+    cbx: ["Carbon Black", `<span class="soon">${esc(t("soon"))}</span>`]};
+  setHtml($("#sideNav"), MENU.map(m => sideItem(m, ...(info[m.id] || []))).join(""));
 }
 async function loadClients() {
-  try { const d = await (await fetch("/api/clients", { headers: { "X-ESC-Lang": LANG } })).json(); CLIENTS = d.clients || []; } catch {}
+  try { const d = await (await fetch("/api/clients", { headers: { "X-ESC-Lang": LANG } })).json(); if (d.clients) CLIENTS = d.clients; } catch {}
   if (!CLIENTS.some(c => c.id === CUR)) {
     const tn = (TENANTS || []).find(x => x.id === TEN());
     CUR = (tn && tn.client_id) || (CLIENTS[0] || {}).id || null;
@@ -376,7 +378,7 @@ async function loadClients() {
   window.CLIENT_NAME = Object.fromEntries(CLIENTS.map(c => [c.id, c.name]));
 }
 async function refreshSes() {
-  try { const d = await (await fetch("/api/ses/tenants", { headers: { "X-ESC-Lang": LANG } })).json(); SESTEN = d.tenants || []; SES_BUDGET = d.budget_es || 200; } catch {}
+  try { const d = await (await fetch("/api/ses/tenants", { headers: { "X-ESC-Lang": LANG } })).json(); if (d.tenants) SESTEN = d.tenants; SES_BUDGET = d.budget_es || 200; } catch {}
   fillSesTen(); renderSide();
 }
 // ESC tenant in the header: only tenants of the selected client
@@ -453,7 +455,7 @@ function buildSections() {
   document.querySelectorAll("[data-go2]").forEach(b => b.onclick = () => goto(b.dataset.go2));
   $("#eGo").onclick = loadSesEvents; $("#eQ").onkeydown = e => { if (e.key === "Enter") loadSesEvents(); };
   bindSesForm(); bindClientForm();
-  $("#noescAdd").onclick = () => { goto("tenants"); newTenant(); };
+  $("#noescAdd").onclick = () => openGuide({pf: "esc", client: CUR});
   $("#eSev").onchange = loadSesEvents; $("#iState").onchange = loadSesIncidents; $("#dF").onchange = loadSesDevices;
   ["#eSev", "#iState", "#dF"].forEach(x => ddSelect($(x), true));
   { const prev = DGRP; DGRP = multiPick($("#dGrp"), {all: "All groups", many: "{n} groups", onChange: renderSesDevices});
@@ -518,6 +520,7 @@ async function loadAlerts() {
   box.querySelectorAll("[data-av]").forEach(el => el.onclick = () => goto(el.dataset.av));
 }
 async function loadHome() {
+  const bg = !!window.WP_BG;
   const c = cl(), days = +$("#days").value, E = escOfClient(), S = sesOfClient().filter(x => x.config && x.config.configured);
   $("#hTitle").innerHTML = `${esc(c ? c.name : "")} <span>— ${esc(t("security briefing"))}</span>`;
   loadAlerts();
@@ -527,9 +530,9 @@ async function loadHome() {
   $("#hSub").textContent = sub;
   const [escR, sesR] = await Promise.all([
     Promise.all(E.map(x => Promise.all([api("summary", {t: x.id}), api("incidents", {t: x.id}), api("timeseries", {t: x.id}), api("top", {t: x.id})])
-      .then(([s, i, ts, tp]) => ({x, s, i, ts, tp})).catch(() => ({x, s: {}, i: {}, ts: {}, tp: {}})))),
+      .then(([s, i, ts, tp]) => ({x, s, i, ts, tp})).catch(err => { if (bg) throw err; return {x, err: 1, s: {}, i: {}, ts: {}, tp: {}}; }))),
     Promise.all(S.map(x => Promise.all([sesApi("summary", {s: x.id}), sesApi("events", {s: x.id, sev: 4}), sesApi("incidents", {s: x.id, state: "open"}), sesApi("timeseries", {s: x.id}), sesApi("top", {s: x.id})])
-      .then(([s, e, i, ts, tp]) => ({x, s, e, i, ts, tp})).catch(() => ({x, s: {}, e: {}, i: {}, ts: {}, tp: {}}))))]);
+      .then(([s, e, i, ts, tp]) => ({x, s, e, i, ts, tp})).catch(err => { if (bg) throw err; return {x, err: 1, s: {}, e: {}, i: {}, ts: {}, tp: {}}; })))]);
   const sum = (arr, f) => arr.reduce((a, r) => a + (+f(r) || 0), 0);
   const aggDays = [...escR, ...sesR].filter(r => r.s && r.s.agg).map(r => r.s.detail_days);
   $("#hSub").textContent = sub + (aggDays.length ? " · " + t("details: last {n} days", {n: Math.min(...aggDays)}) : "");
@@ -552,12 +555,23 @@ async function loadHome() {
   if (incOpen) items.push({lvl: critOpen ? 2 : 1, html: `<b>${nf(incOpen)}</b> ${esc(t("open Endpoint incidents"))}${critOpen ? ` · <b>${nf(critOpen)}</b> ${esc(t("critical"))}` : ""}`, go: "ses-incidents", lnk: t("Incidents →")});
   if (offline || outdated) items.push({lvl: 1, html: `<b>${nf(offline)}</b> ${esc(t("devices offline"))} · <b>${nf(outdated)}</b> ${esc(t("with an outdated agent"))}`, go: "ses-devices", lnk: t("Devices →")});
   if (escOn) items.push({lvl: 0, html: `${esc(t("Email: {n} threats (malware + phishing), {a} affected recipients", {n: nf(thr), a: nf(aff)}))}`, go: "threats", lnk: t("watch")});
-  if (!escOn && !sesOn) items.push({lvl: 0, html: esc(t("No platform is connected for this client.")), go: "clients", lnk: t("Settings →")});
-  const worst = Math.max(0, ...items.map(x => x.lvl)), act = items.filter(x => x.lvl > 0).length;
-  const VS = [["ok", "All clear", "nothing to act on"], ["warn", "Needs attention", ""], ["crit", "Critical", ""]][worst];
+  // "All clear" only when the connected platforms really delivered data; a platform that is not connected is named
+  const allE = E.map(escState), allS = sesOfClient().map(sesState), gaps = [];
+  const gap = (st, name, go) => { const w = st.includes("bad") ? "{p}: collection failed" : st.includes("warn") ? "{p}: no recent data" : st.includes("none") ? "{p}: tenant without credentials" : st.length && st.every(x => x === "off") ? "{p}: collection is switched off" : "";
+    if (w) gaps.push({lvl: 0, gap: 1, html: esc(t(w, {p: name})), go, lnk: t("Check →")}); };
+  gap(allE, "Email Security", "tenants"); gap(allS, "Symantec Endpoint", "ses-settings");
+  if ([...escR, ...sesR].some(r => r.err)) gaps.push({lvl: 0, gap: 1, html: esc(t("Some data could not be loaded.")), go: "status", lnk: t("Check →")});
+  items.push(...gaps);
+  const add = document.body.classList.contains("no-full") ? "" : t("Connect →");
+  const missing = [!E.length && "Email Security", !allS.length && "Symantec Endpoint"].filter(Boolean);
+  if (missing.length === 2) items.push({lvl: 0, gap: 1, html: esc(t("No platform is connected for this client.")), go: "add", lnk: add});
+  else if (missing.length) items.push({lvl: 0, gap: 0, html: esc(t("{p} is not connected and is not part of this status.", {p: missing[0]})), go: "add", lnk: add});
+  const worst = Math.max(0, ...items.map(x => x.lvl)), act = items.filter(x => x.lvl > 0).length, partial = items.some(x => x.gap);
+  const VS = worst ? [["warn", "Needs attention", ""], ["crit", "Critical", ""]][worst - 1] : partial ? ["na", "Incomplete data", "the status cannot be confirmed"] : ["ok", "All clear", "nothing to act on"];
+  const more = !act && !partial && missing.length === 1 ? " · " + t("only {p}", {p: missing[0] === "Email Security" ? "Symantec Endpoint" : "Email Security"}) : "";
   $("#hVerdict").innerHTML = `<div class="vstate ${VS[0]}"><small>${esc(t("Period status"))}</small><b>${esc(t(VS[1]))}</b>
-      <p>${esc(act ? t("{n} items to act on", {n: act}) : t(VS[2]))}</p></div>
-    <div class="vlist">${items.slice(0, 4).map((x, i) => `<div><span class="n">${i + 1}</span><span>${x.html}</span>${x.lvl
+      <p>${esc(act ? t("{n} items to act on", {n: act}) : t(VS[2]) + more)}</p></div>
+    <div class="vlist">${items.slice(0, 5).map((x, i) => `<div><span class="n">${i + 1}</span><span>${x.html}</span>${x.lvl || x.gap !== undefined && x.lnk
       ? `<button class="linkbtn" data-go2="${x.go}">${esc(x.lnk)}</button>` : `<em>${esc(x.lnk)}</em>`}</div>`).join("")}</div>`;
 
   // KPI row
@@ -638,8 +652,8 @@ async function loadSesOvInc(keep) {
 }
 async function loadSesOverview(keep) {
   if (keep === true) return loadSesOvInc(true);
-  loadSesOvInc();
-  const [s, ts, top] = await Promise.all([sesApi("summary"), sesApi("timeseries"), sesApi("top")]);
+  const rec = loadSesOvInc(keep);
+  const [, s, ts, top] = await Promise.all([rec, sesApi("summary"), sesApi("timeseries"), sesApi("top")]);
   sesMissing("#sBanner", s);
   if (s.agg) { const b = $("#sBanner"); const extra = esc(t(AGG_NOTE, {n: s.detail_days}));
     b.innerHTML = b.classList.contains("hidden") ? extra : b.innerHTML + "<br>" + extra; b.classList.remove("hidden"); }
@@ -654,7 +668,7 @@ async function loadSesOverview(keep) {
   }
   const c = s.config || {};
   $("#sStat").textContent = [c.last_collect_at ? t("Last collection: {d} · {s}", {d: dt(c.last_collect_at), s: c.last_collect_status || ""}) : "",
-    s.events_to ? t("Data up to: {d}", {d: dt(s.events_to)}) : "", t("Event-search quota this hour: {u} / {b} (local limit, client total is 500/h)", {u: s.quota_es || 0, b: s.budget_es})].filter(Boolean).join(" · ");
+    s.events_to ? t("Data up to: {d}", {d: dt(s.events_to)}) : "", c.configured && t("Event-search quota this hour: {u} / {b} (local limit, client total is 500/h)", {u: s.quota_es || 0, b: s.budget_es})].filter(Boolean).join(" · ");
   bars($("#sThreats"), top.threats || [], r => { show("ses-events"); $("#eQ").value = r.k; loadSesEvents(); });
   bars($("#sTopDev"), top.devices || [], r => { show("ses-events"); $("#eQ").value = r.k; loadSesEvents(); });
   bars($("#sTopUsr"), top.users || [], r => { show("ses-events"); $("#eQ").value = r.k; loadSesEvents(); });
@@ -676,12 +690,12 @@ async function loadSesIncidents(keep) {
 }
 let DGRP = null, DROWS = [];
 const DROWS_GROUPS = () => [...new Set(DROWS.map(r => r.grp || ""))].sort((a, b) => a.localeCompare(b));
-async function loadSesDevices() {
+async function loadSesDevices(keep) {
   const d = await sesApi("devices", {f: $("#dF").value});
   DROWS = d.rows || [];
   DGRP.setItems(DROWS_GROUPS());
   $("#dNewest").textContent = d.newest_agent ? t("Newest agent version: {v}", {v: d.newest_agent}) : "";
-  renderSesDevices();
+  renderSesDevices(keep);
 }
 function renderSesDevices(keep) {
   // device groups are filtered here: the device list of one tenant is small and comes in one piece
@@ -693,15 +707,16 @@ function renderSesDevices(keep) {
       <td class="${r.online === 0 ? "warn" : r.online === 1 ? "ok" : ""}">${r.online === 1 ? t("yes") : r.online === 0 ? t("no") : ""}</td>
       <td class="${r.outdated ? "warn" : ""}">${esc(r.agent_ver || "")}</td>${tdt(r.last_seen)}<td>${nf(r.events)}</td></tr>`).join("");
 }
-Object.assign(loaders, {"ses-settings": () => loadSesSettings(), clients: () => loadClientsView(), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
+Object.assign(loaders, {"ses-settings": m => loadSesSettings(m === "refresh"), clients: m => loadClientsView(m), noesc: () => {}, home: loadHome, "ses-overview": loadSesOverview, "ses-events": loadSesEvents, "ses-incidents": loadSesIncidents,
                         "ses-devices": loadSesDevices});
-["ses-events", "ses-incidents", "ses-devices"].forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { if (a[0] !== true) loadSesKpis().catch(() => {}); return f(...a); }; });
+["ses-events", "ses-incidents", "ses-devices"].forEach(v => { const f = loaders[v]; loaders[v] = (...a) => { const k = a[0] !== true ? loadSesKpis() : null;
+  if (a[0] !== "refresh") { if (k) k.catch(() => {}); return f(...a); } return Promise.all([k, f(...a)]); }; });
 
 // ---------------- Settings › Symantec Endpoint tenants: list, edit, progress ----------------
 const EVERY = [5, 15, 30, 60, 180, 360, 1440, 0];
-const everyLbl = m => m === 0 ? t("manual") : m < 60 ? t("every {n} min", {n: m}) : m === 60 ? t("every hour") : m === 180 ? t("every 3 hours") : m === 360 ? t("every 6 hours") : t("every 24 hours");
+const everyLbl = m => m === 0 ? t("manual") : m < 60 ? t("every {n} min", {n: m}) : m === 60 ? t("every hour") : m === 180 ? t("every 3 hours") : m === 360 ? t("every 6 hours") : m === 720 ? t("every 12 hours") : t("every 24 hours");
 const PHASE = {token: "token", events: "events", incidents: "incidents", devices: "devices", done: "done"};
-let SES_EDIT = null, SES_NEW = false, sesTick = 0;
+let SES_EDIT = null, sesTick = 0;
 const isRun = c => !!(c && (c.running || (c.progress && c.progress.running)));
 function progHtml(c, full) {
   const p = c.progress;
@@ -722,12 +737,12 @@ function sesSettingsHtml() {
   return `<div class="grid two"><div class="card"><h2>${t("Symantec Endpoint tenants")}</h2>
       <p><button class="btn" id="sesNew">${t("New SES tenant")}</button></p><div class="scroll"><table id="sesTable"></table></div>
       <p class="muted" style="font-size:12px" id="sesQuota"></p></div>
-    <div class="card" id="sesCard"><h2 id="sesTitle"></h2>
+    <div class="card hidden" id="sesCard"><h2 id="sesTitle"></h2>
     <form id="sesForm" class="form" onsubmit="return false" autocomplete="off">
       <label>${t("ID")}</label><div><input name="id" placeholder="acme-ses" style="width:100%"><div class="muted" style="font-size:12px">${t("lowercase letters, digits, hyphen; cannot be changed")}</div></div>
       <label>${t("Name")}</label><input name="name">
       <label>${t("Client")}</label><select name="client_id" style="justify-self:start"></select>
-      <label>${t("Region")}</label><div><select name="region"><option value="eu">EU (api.sep.eu.securitycloud.symantec.com)</option><option value="us">US (api.sep.securitycloud.symantec.com)</option><option value="in">IN (api.sep.in.securitycloud.symantec.com)</option></select></div>
+      <label>${t("Region")}</label><div><select name="region" style="max-width:100%"><option value="eu">EU (api.sep.eu.securitycloud.symantec.com)</option><option value="us">US (api.sep.securitycloud.symantec.com)</option><option value="in">IN (api.sep.in.securitycloud.symantec.com)</option></select></div>
       <label>${t("OAuth Credentials")}</label><div><input name="credentials" type="password" autocomplete="new-password" style="width:100%">
         <div class="muted" style="font-size:12px">${t("From the console: Integration › Client Applications › ⋯ › Client Secret. Stored encrypted.")}</div></div>
       <label>${t("Collection")}</label><select name="collect_every" style="justify-self:start">${EVERY.map(m => `<option value="${m}">${esc(everyLbl(m))}</option>`).join("")}</select>
@@ -740,31 +755,23 @@ function sesSettingsHtml() {
       <label></label><div class="row">
         <button type="button" class="btn sec" id="sesTest">${t("Test connection")}</button><button type="button" class="btn" id="sesSave">${t("Save")}</button>
         <button type="button" class="btn sec" id="sesCollect">${t("Collect now")}</button>
-        <select id="sesReset"><option value="">${t("no reset")}</option><option value="24">${t("reset 24 h")}</option><option value="72">${t("reset 3 days")}</option><option value="168">${t("reset 7 days")}</option><option value="720">${t("reset 30 days")}</option></select>
+        <select id="sesReset"><option value="">${t("new data only")}</option><option value="24">${t("reset 24 h")}</option><option value="72">${t("reset 3 days")}</option><option value="168">${t("reset 7 days")}</option><option value="720">${t("reset 30 days")}</option></select>
         <button type="button" class="btn danger hidden" id="sesDel">${t("Delete tenant")}</button></div>
     </form>
     <div class="prog" id="sesProg"></div><div id="sesMsg"></div></div></div>`;
 }
-const sesForm = () => { const f = $("#sesForm").elements; return { id: f.id.value.trim().toLowerCase(), name: f.name.value, client_id: f.client_id.value, is_new: SES_NEW,
+const sesForm = () => { const f = $("#sesForm").elements; return { id: f.id.value.trim().toLowerCase(), name: f.name.value, client_id: f.client_id.value, is_new: false,
   region: f.region.value, credentials: f.credentials.value, collect_every: +f.collect_every.value, query: f.query.value, customer_note: f.customer_note.value, enabled: f.enabled.checked,
   retention_days: f.retention_days.value }; };
-function newSesTenant(clientId) {
-  SES_NEW = true; SES_EDIT = null; const f = $("#sesForm"); f.reset();
-  [...f.elements].forEach(el => el.disabled = false); f.elements.id.readOnly = false;
-  fillClientSelect(f.elements.client_id, clientId || CUR); f.elements.collect_every.value = "15";
-  f.elements.credentials.placeholder = t("paste the value"); sesRetPh();
-  $("#sesTitle").textContent = t("New SES tenant"); $("#sesDel").classList.add("hidden"); $("#sesCollect").disabled = true;
-  $("#sesProg").innerHTML = ""; note("#sesMsg", ""); renderSesTable();
-}
 function bindSesForm() {
-  $("#sesNew").onclick = () => newSesTenant();
+  $("#sesNew").onclick = () => openGuide({pf: "ses"});
   $("#sesTest").onclick = async () => { note("#sesMsg", t("Checking connection…"), true); const r = await post("/api/ses/test", sesForm()); note("#sesMsg", `HTTP ${r.status}: ${r.message}`, r.ok); };
   $("#sesSave").onclick = async () => { const d = sesForm(); const r = await postConfirm("/api/ses/save", d); if (r.cancelled) return; if (r.error) return note("#sesMsg", r.error, false);
-    $("#sesForm").elements.credentials.value = ""; SES_NEW = false; SES_EDIT = d.id; await loadClients(); await loadSesSettings(); note("#sesMsg", t("Saved."), true); };
+    $("#sesForm").elements.credentials.value = ""; SES_EDIT = d.id; await loadClients(); await loadSesSettings(); note("#sesMsg", t("Saved."), true); };
   $("#sesCollect").onclick = async () => { const r = await post("/api/ses/collect", { id: SES_EDIT, reset_hours: $("#sesReset").value || null });
     note("#sesMsg", r.error || r.message, !r.error); setTimeout(() => loadSesSettings(true), 1500); };
   $("#sesDel").onclick = async () => { const id = SES_EDIT;
-    const typed = prompt(t("Deleting SES tenant “{id}” removes its encrypted credentials and its collected SES data. This cannot be undone.", {id}) + "\n\n" + t("To confirm, type the tenant ID:"));
+    const typed = await ask(t("Deleting SES tenant “{id}” removes its encrypted credentials and its collected SES data. This cannot be undone.", {id}), {typed: id, label: t("To confirm, type the tenant ID:"), ok: "Delete tenant", danger: 1});
     if (typed === null) return;
     const r = await post("/api/ses/delete", { id, confirm: typed.trim() }); if (r.error) return note("#sesMsg", r.error, false);
     SES_EDIT = null; await loadClients(); await loadSesSettings(); note("#sesMsg", t("Tenant “{id}” has been deleted.", {id}), true); };
@@ -772,12 +779,13 @@ function bindSesForm() {
 function renderSesTable() {
   $("#sesTable").innerHTML = th(["Tenant", "Credentials", "Last collection", "In database"]) +
     (SESTEN.map(c => { const k = c.config || {};
-      return `<tr class="click" data-k="${esc(c.id)}"${c.id === SES_EDIT ? ' style="background:#f1f5fb"' : ""}><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.id)} · ${esc(c.client_name || c.client_id)}${!k.enabled ? " · " + esc(t("inactive")) : ""}</span><br><button class="linkbtn" style="padding:0">${esc(t("Edit"))}</button></td>
+      return `<tr class="click" data-k="${esc(c.id)}"${c.id === SES_EDIT ? ' style="background:#f1f5fb"' : ""}><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.id)} · ${esc(c.client_name || c.client_id)}${!k.enabled ? " · " + esc(t("inactive")) : ""}</span><br>${window.guideResumeBtn ? guideResumeBtn("ses", c) : ""}<button type="button" class="linkbtn" style="padding:0">${esc(t("Edit"))}</button></td>
       <td class="nw">${k.has_credentials ? `<span class="ok">${esc(t("saved"))}</span>` : `<span class="warn">${esc(t("none"))}</span>`}<br><span class="muted">${esc((k.region || "").toUpperCase())} · ${esc(everyLbl(k.collect_every ?? 15))}</span></td>
-      <td style="min-width:200px">${progHtml(c, false)}</td>
+      <td>${progHtml(c, false)}</td>
       <td class="nw">${nf(c.events)} ${esc(t("events"))}<br><span class="muted">${nf(c.incidents)} ${esc(t("inc."))} · ${nf(c.devices)} ${esc(t("dev."))}</span></td></tr>`; }).join("")
     || `<tr><td colspan="4" class="muted">${esc(t("No SES tenants."))}</td></tr>`);
-  $("#sesTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { SES_EDIT = b.dataset.k; SES_NEW = false; fillSesForm(); renderSesTable(); note("#sesMsg", ""); });
+  $("#sesTable").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { SES_EDIT = b.dataset.k; fillSesForm(); renderSesTable(); note("#sesMsg", ""); });
+  if (window.bindGuideResume) bindGuideResume($("#sesTable"));
   $("#sesQuota").textContent = t("Quota: event-search at most {b}/h from this app (the client shares 500/h with SIEM and other tools).", {b: SES_BUDGET}) + " " +
     t("Clients are defined in Settings › Clients; here a tenant is linked to one client.");
 }
@@ -799,8 +807,8 @@ const sesRetPh = () => { const g = window.retGlobal && retGlobal("ses_detail");
   $("#sesForm").elements.retention_days.placeholder = g ? t("global ({n} days)", {n: g}) : t("global"); };
 function fillSesForm() {
   const f = $("#sesForm"), c = SESTEN.find(x => x.id === SES_EDIT);
-  if (!c) return newSesTenant();
-  SES_NEW = false; [...f.elements].forEach(el => el.disabled = false);
+  $("#sesCard").classList.toggle("hidden", !c); if (!c) return;
+  [...f.elements].forEach(el => el.disabled = false);
   const k = c.config || {}, e = f.elements;
   $("#sesTitle").textContent = t("Edit: {n}", {n: c.name}) + " · Symantec Endpoint";
   e.id.value = c.id; e.id.readOnly = true; e.name.value = c.name; fillClientSelect(e.client_id, c.client_id);
@@ -813,9 +821,9 @@ function fillSesForm() {
 }
 async function loadSesSettings(light) {
   await Promise.all([refreshSes(), light ? null : loadRetentionInfo()]);
-  if (!light && !SES_NEW && (!SES_EDIT || !SESTEN.some(c => c.id === SES_EDIT))) SES_EDIT = (sesOfClient()[0] || SESTEN[0] || {}).id || null;
+  if (!light && (!SES_EDIT || !SESTEN.some(c => c.id === SES_EDIT))) SES_EDIT = (sesOfClient()[0] || SESTEN[0] || {}).id || null;
   renderSesTable();
-  if (light) renderSesProg(); else if (SES_NEW) newSesTenant($("#sesForm").elements.client_id.value); else fillSesForm();
+  if (light) renderSesProg(); else fillSesForm();
 }
 // progress: refreshes every 3 s while collecting, otherwise every 30 s
 setInterval(async () => {
@@ -835,11 +843,11 @@ async function loadSesProgress() {
 }
 
 // ---------------- Settings › Clients ----------------
-let CL_EDIT = null, CL_NEW = false;
+let CL_EDIT = null;
 function clientsHtml() {
   return `<div class="grid two"><div class="card"><h2>${t("Clients")}</h2><p><button class="btn" id="cNew">${t("New client")}</button></p>
       <div class="scroll"><table id="clTable"></table></div></div>
-    <div class="card"><h2 id="clTitle"></h2>
+    <div class="card hidden" id="clCard"><h2 id="clTitle"></h2>
       <form id="clForm" class="form" onsubmit="return false" autocomplete="off">
         <label>${t("ID")}</label><div><input name="id" placeholder="${esc(t("e.g. acme"))}" style="width:100%"><div class="muted" style="font-size:12px">${t("lowercase letters, digits, hyphen; cannot be changed")}</div></div>
         <label>${t("Name")}</label><input name="name" placeholder="${esc(t("Company Ltd"))}">
@@ -849,19 +857,20 @@ function clientsHtml() {
       <div id="clTen"></div></div></div>`;
 }
 function bindClientForm() {
-  $("#cNew").onclick = () => editClient(null);
+  $("#cNew").onclick = () => openGuide({});
   $("#clSave").onclick = async () => { const e = $("#clForm").elements;
-    const r = await post("/api/clients/save", { id: e.id.value.trim().toLowerCase(), name: e.name.value, description: e.description.value, is_new: !CL_EDIT });
+    const r = await post("/api/clients/save", { id: e.id.value.trim().toLowerCase(), name: e.name.value, description: e.description.value, is_new: false });
     if (r.error) return note("#clMsg", r.error, false);
-    CL_EDIT = r.client.id; CL_NEW = false; await loadClientsView(); note("#clMsg", t("Saved."), true); };
+    CL_EDIT = r.client.id; await loadClientsView(); note("#clMsg", t("Saved."), true); };
   $("#clDel").onclick = async () => { const id = CL_EDIT;
-    const typed = prompt(t("Deleting client “{id}”. The client must have no tenants.", {id}) + "\n\n" + t("To confirm, type the client ID:"));
+    const typed = await ask(t("Deleting client “{id}”. The client must have no tenants.", {id}), {typed: id, label: t("To confirm, type the client ID:"), ok: "Delete client", danger: 1});
     if (typed === null) return;
     const r = await post("/api/clients/delete", { id, confirm: typed.trim() }); if (r.error) return note("#clMsg", r.error, false);
-    CL_EDIT = null; CL_NEW = false; await loadClientsView(); note("#clMsg", t("Client “{id}” has been deleted.", {id}), true); };
+    CL_EDIT = null; await loadClientsView(); note("#clMsg", t("Client “{id}” has been deleted.", {id}), true); };
 }
 function editClient(c) {
-  CL_EDIT = c ? c.id : null; CL_NEW = !c; const e = $("#clForm").elements; $("#clForm").reset();
+  CL_EDIT = c ? c.id : null; $("#clCard").classList.toggle("hidden", !c); if (!c) return;
+  const e = $("#clForm").elements; $("#clForm").reset();
   e.id.value = c ? c.id : ""; e.id.readOnly = !!c; e.name.value = c ? c.name : ""; e.description.value = c ? c.description : "";
   $("#clTitle").textContent = c ? t("Edit: {n}", {n: c.name}) : t("New client");
   $("#clDel").classList.toggle("hidden", !c); note("#clMsg", "");
@@ -871,20 +880,21 @@ function editClient(c) {
     <p><b>Symantec Endpoint</b>: ${c.ses.map(x => `<button class="linkbtn" data-st="${esc(x.id)}">${esc(x.name)}</button>`).join(", ") || `<span class="muted">${esc(t("none"))}</span>`}
       · <button class="linkbtn" id="clAddS">${esc(t("Add SES tenant"))}</button></p>`;
   if (!c) return;
-  $("#clTen").querySelectorAll("[data-et]").forEach(b => b.onclick = async () => { goto("tenants"); await loadTenants(); editTenant(TENANTS.find(x => x.id === b.dataset.et)); });
-  $("#clTen").querySelectorAll("[data-st]").forEach(b => b.onclick = () => { SES_EDIT = b.dataset.st; SES_NEW = false; goto("ses-settings"); });
-  $("#clAddE").onclick = async () => { goto("tenants"); await loadTenants(); newTenant(); fillClientSelect($("#kForm").elements.client_id, c.id); };
-  $("#clAddS").onclick = async () => { show("ses-settings"); await loadSesSettings(); newSesTenant(c.id); };
+  $("#clTen").querySelectorAll("[data-et]").forEach(b => b.onclick = () => { editTenant(TENANTS.find(x => x.id === b.dataset.et)); goto("tenants"); });
+  $("#clTen").querySelectorAll("[data-st]").forEach(b => b.onclick = () => { SES_EDIT = b.dataset.st; goto("ses-settings"); });
+  $("#clAddE").onclick = () => openGuide({pf: "esc", client: c.id});
+  $("#clAddS").onclick = () => openGuide({pf: "ses", client: c.id});
 }
-async function loadClientsView() {
+async function loadClientsView(mode) {
   await loadClients(); renderSide();
   $("#clTable").innerHTML = th(["Client", "Description", "Email Security", "Symantec Endpoint"]) +
     (CLIENTS.map(c => `<tr class="click" data-c="${esc(c.id)}"${c.id === CL_EDIT ? ' style="background:#f1f5fb"' : ""}><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.id)}</span></td>
       ${tdx(c.description || "", 1)}<td>${esc(c.esc.map(x => x.name).join(", "))}</td><td>${esc(c.ses.map(x => x.name).join(", "))}</td></tr>`).join("")
     || `<tr><td colspan="4" class="muted">${esc(t("No clients."))}</td></tr>`);
   $("#clTable").querySelectorAll("[data-c]").forEach(tr => tr.onclick = () => { editClient(CLIENTS.find(x => x.id === tr.dataset.c)); loadClientsView(); });
+  if (mode === "refresh") return;   // the form on the right may be in use
   if (CL_EDIT && !CLIENTS.some(x => x.id === CL_EDIT)) CL_EDIT = null;
-  if (CL_EDIT) editClient(CLIENTS.find(x => x.id === CL_EDIT)); else if (!CL_NEW) editClient(CLIENTS.find(x => x.id === CUR) || null);
+  if (CL_EDIT) editClient(CLIENTS.find(x => x.id === CL_EDIT)); else { editClient(CLIENTS.find(x => x.id === CUR) || null); $("#clTable").querySelectorAll("[data-c]").forEach(r => r.style.background = r.dataset.c === CL_EDIT ? "#f1f5fb" : ""); }
 }
 
 // ---------------- view, language, client ----------------
@@ -894,13 +904,14 @@ show = v => {
   _show(v);
   PF = PF_OF(v);
   if (noEsc) { $("#v-" + v).classList.add("hidden"); $("#v-noesc").classList.remove("hidden"); }
-  const esc_ = PF === "esc" && !noEsc && v !== "report";   // the report form has its own period and domains
+  const esc_ = PF === "esc" && !noEsc;   // the report form has its own period and domains
   $("#dir").classList.toggle("hidden", !esc_);
   if (!esc_) $("#dom").classList.add("hidden");
   $("#days").classList.toggle("hidden", !PERIOD_VIEWS.includes(v) || noEsc);
   $("#kpis").classList.toggle("hidden", !ESC_VIEWS.includes(v) || noEsc);
   $("#sKpis").classList.toggle("hidden", !SES_KPI_VIEWS.includes(v));
   updateCtrl(); renderNav(); renderSide();
+  const on = $("#sideNav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest"});
 };
 // ESC loaders are skipped when the client has no ESC tenant (the server would otherwise return another client's first tenant)
 [...ESC_VIEWS, "report"].forEach(v => { const f = loaders[v]; if (f) loaders[v] = (...a) => hasEsc() ? f(...a) : undefined; });
@@ -916,11 +927,28 @@ $("#lang").onchange = () => {
 const _tenChange = $("#tenant").onchange;
 $("#tenant").onchange = async () => { await _tenChange(); renderSide(); };
 
+// Status: collection of every tenant the user can see, both platforms
+const _status = loaders.status;
+loaders.status = async () => {
+  await Promise.all([loadTenantsList(TEN()), refreshSes()]);
+  const S = {ok: ["ok", "current"], warn: ["warn", "late"], bad: ["bad", "failed"], none: ["muted", "no credentials"], off: ["muted", "inactive"]}, nm = window.CLIENT_NAME || {};
+  const rows = [...TENANTS.map(x => ({c: nm[x.client_id] || x.client_id, p: "Email Security", n: x.name, on: x.active, every: x.collect_every, at: x.last_collect_at, msg: x.last_collect_status, st: escState(x), run: x.running, v: "tenants"})),
+    ...SESTEN.map(x => { const k = x.config || {}; return {c: x.client_name, p: "Symantec Endpoint", n: x.name, on: k.enabled, every: k.collect_every, at: k.last_collect_at, msg: k.last_collect_status, st: sesState(x), run: isRun(x), v: "ses-settings"}; })]
+    .sort((a, b) => String(a.c).localeCompare(b.c) || a.p.localeCompare(b.p));
+  $("#stAll").innerHTML = th(["Client", "Platform", "Tenant", "Frequency", "Last collection", "Status"]) + (rows.map(r => `<tr><td><b>${esc(r.c)}</b></td><td>${r.p}</td><td>${esc(r.n)}</td>
+      <td>${esc(everyLbl(r.every ?? 5))}</td><td class="nw">${esc(dt(r.at)) || "–"}</td><td>${r.run ? `<span class="spin">⟳</span> ${esc(t("Running"))}` : !r.on ? `<span class="muted">${esc(t("inactive"))}</span>` : `<span class="${S[r.st][0]}">${esc(t(S[r.st][1]))}</span>`}
+      <br><span class="muted" style="font-size:12px">${esc(r.msg || "")}</span></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${esc(t("No tenants."))}</td></tr>`);
+  document.querySelectorAll("#v-status [data-esc]").forEach(x => x.classList.toggle("hidden", !hasEsc()));
+  $("#stTen").textContent = hasEsc() ? "· " + ($("#tenant").selectedOptions[0] || {}).text : "";
+  return hasEsc() ? _status() : loadAbout();
+};
+window.WP = { clients: () => CLIENTS, esc: () => TENANTS, ses: () => SESTEN, running: isRun, prog: c => progHtml(c, true), setClient: id => { CUR = id; try { localStorage.setItem("esc-client", id); } catch {}; applyClientFilter(); fillSesTen(); renderSide(); },
+  everyLbl, editSes: id => { SES_EDIT = id; }, reload: async () => { await loadTenantsList(TEN()); await loadClients(); applyClientFilter(); await refreshSes(); } };
 buildSections();
 try { if (!localStorage.getItem("esc-view")) start = "home"; } catch {}
 // direct link: /?view=ses-events&lang=hr&client=acme
 const QS = new URLSearchParams(location.search);
-if (QS.get("view") && loaders[QS.get("view")]) start = QS.get("view");
+if (QS.get("view")) start = QS.get("view");
 if (QS.get("client")) CUR = QS.get("client");
 if (QS.get("lang") && QS.get("lang") !== LANG) { $("#lang").value = QS.get("lang"); LANG = QS.get("lang") === "hr" ? "hr" : "en";
   try { localStorage.setItem("esc-lang", LANG); } catch {}; applyLang(); buildSections(); }
@@ -929,5 +957,5 @@ window.bootApp = async () => {
   if (window.loadBranding) await window.loadBranding();
   await _ltl(); await loadClients(); applyClientFilter(); await refreshSes(); await loadDomFilter().catch(() => {});
 };
-setInterval(() => { loadClients().then(() => loadTenantsList(TEN())).then(refreshSes); }, 60000);
+setInterval(() => { if (!document.hidden) loadClients().then(() => loadTenantsList(TEN())).then(refreshSes).catch(() => {}); }, 60000);
 })();

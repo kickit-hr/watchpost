@@ -61,10 +61,10 @@ const _reportQuery = reportQuery;
 reportQuery = d => { const q = _reportQuery(d); if (!q || d.kind !== "ses") return q;
   const p = new URLSearchParams(q); p.delete("t"); p.delete("in"); p.delete("out"); p.set("rk", "ses"); p.set("c", client()); return p.toString(); };
 const _loadReport = loadReport;
-loadReport = async () => {
+loadReport = async keep => {
   await refreshSesClients(); applyKind();
   if (view === "report" && !hasEscC() && hasSesC()) { $("#v-report").classList.remove("hidden"); $("#v-noesc").classList.add("hidden"); }
-  await _loadReport();
+  await _loadReport(keep);
   applyKind();
   $("#rJobs").querySelectorAll("[data-run]").forEach(b => {
     const j = JOBS.find(x => x.id === +b.dataset.run), td = b.closest("tr").firstElementChild;
@@ -80,7 +80,7 @@ const _reset = resetReportForm;
 resetReportForm = () => { _reset(); kindSel.value = hasEscC() ? "esc" : "ses"; applyKind(); };
 
 // the Reports tab also opens for a client that only has Symantec Endpoint
-loaders.report = () => loadReport();
+loaders.report = keep => loadReport(keep);
 const _show = show;
 show = v => {
   _show(v);

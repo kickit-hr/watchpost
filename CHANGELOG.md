@@ -3,6 +3,36 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Guided setup (Settings › Add client or tenant): client, platform, access data, connection test, collection and
+  retention, first collection of the last 7 days, report. Every step saves and opens the next one; a failed test
+  blocks the next step, and the tenant can be saved as inactive and continued later. The first-run setup wizard
+  shows the settings inside its steps instead of sending the user to other pages and back.
+- Pages with data refresh 60 seconds after their last load and show when that was. Filters, list page, open details
+  and forms are kept; when the server does not answer, the old numbers stay and the time turns red.
+- Settings › Status lists the collection state of all visible tenants of both platforms.
+
+### Changed
+- The whole navigation is in the left sidebar and is the same on every page; the header holds filters, language and
+  the user menu. On phones the sidebar opens from a button.
+- Automatic collection of a tenant added with the guide starts when its first collection has ended.
+- Confirmations are dialogs of the application instead of browser prompts.
+- API: saving a tenant with `is_new: false` and an unknown ID, or a new Email Security tenant without a client, is
+  refused.
+
+### Fixed
+- The form for a new Email Security tenant could overwrite an existing tenant with the same ID, and its client list
+  was empty, which created an extra client.
+- "All clear" was shown without data. The home page now says "Incomplete data" when collection failed, is late or no
+  platform is connected, and names a platform that is not part of the status.
+- The sign-out after 8 h without activity did not work while a page was open: automatic requests no longer count.
+- A server error in a background request no longer empties the client and tenant lists.
+- The status dot takes the collection frequency into account (tenants collected every 6 h or less often were always late).
+- Contrast of "saved", "yes" and the Spam / Clean / Other labels; fields outside their card at 1280–1440 px; KPI tiles
+  in one row; no quota line for an unconnected Symantec Endpoint tenant.
+
 ## [1.1.0] – 2026-12-17
 
 ### Breaking

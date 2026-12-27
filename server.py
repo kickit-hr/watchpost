@@ -430,13 +430,16 @@ def report_params(q):
     return rng, doms("in"), doms("out")
 
 
-def _run_collect(tid, reset_hours=None):
+def _run_collect(tid, reset_hours=None, activate=False):
     try:
         ctl = tenants.control()
         t = tenants.get(ctl, tid)
         res = esc_collector.collect_tenant(t, None, reset_hours)
         esc_collector.log(f"[{tid}] manual run from console: {res}")
         tenants.mark(ctl, tid, "collect", res)
+        if activate:   # guided setup: automatic collection starts only after the first one, so they never share a cursor
+            ctl.execute("UPDATE tenant SET active=1 WHERE id=?", (tid,))
+            ctl.commit()
         ctl.close()
     except Exception as e:  # noqa: BLE001
         esc_collector.log(f"[{tid}] collection error: {e}")
@@ -599,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
             if tok:
                 ctl = tenants.control()
                 try:
-                    self.user = auth.session_user(ctl, tok)
+                    self.user = auth.session_user(ctl, tok, touch=method != "GET" or self.headers.get("X-ESC-Background") != "1")
                 finally:
                     ctl.close()
         if is_public(method, path):
@@ -1166,7 +1169,9 @@ class Handler(BaseHTTPRequestHandler):
                 if target:
                     self.need(target, "full")
                 else:
-                    self.need_admin()   # a new tenant without a client creates a client
+                    self.need_admin()
+                    self.send_json({"error": "Select a client."}, 400)
+                    return
                 try:
                     t, err = tenants.save(ctl, data, self.actor())
                 except secretbox.SecretError as e:
@@ -1331,7 +1336,7 @@ class Handler(BaseHTTPRequestHandler):
                 reset = min(float(reset), 168) if reset not in (None, "") else None
                 tenants.audit(ctl, tid, "manual collection", f"reset {reset}" if reset else "", self.actor())
                 ctl.commit()
-                threading.Thread(target=_run_collect, args=(tid, reset), daemon=True).start()
+                threading.Thread(target=_run_collect, args=(tid, reset, bool(data.get("activate"))), daemon=True).start()
                 self.send_json({"ok": True, "message": "Collection started."})
                 return
             self.send_json({"error": "Unknown action."}, 404)

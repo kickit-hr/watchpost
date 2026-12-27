@@ -22,6 +22,9 @@ on start. Read [CHANGELOG.md](../CHANGELOG.md) before you upgrade.
 
 3. Check Settings › Status and the home page alerts; run *Collect now* on one tenant.
 
+Code that is merged but not released yet is published as `WATCHPOST_VERSION=main` (moves with every build) and
+`sha-<commit>` (fixed). With `main`, step 2 is only `pull` and `up -d`.
+
 **Rollback:** set the previous `WATCHPOST_VERSION`, restore the backup (`docker compose down`, unpack the archive over
 the folder), `docker compose up -d`. Restore the data together with the version: a newer database may not open in an
 older release.

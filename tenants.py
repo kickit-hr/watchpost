@@ -299,6 +299,8 @@ def save(con, data, actor="local"):
             return None, retention.CONFIRM_MSG
     if data.get("is_new") and existing:
         return None, f"A tenant with ID '{tid}' already exists."
+    if "is_new" in data and not data["is_new"] and not existing:
+        return None, f"Tenant '{tid}' does not exist."
     client_id = str(data.get("client_id") or "").strip().lower() or (existing["client_id"] if existing else None)
     if client_id and not get_client(con, client_id):
         return None, "The selected client does not exist."
