@@ -63,7 +63,11 @@ Object.assign(HR, {
 
 // ---- session: an expired session sends the browser to the login page ----
 const _fetch = window.fetch.bind(window);
+// requests of an open but unattended page (automatic refresh) must not keep the session alive
+let lastInput = Date.now();
+["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(e => document.addEventListener(e, () => { lastInput = Date.now(); }, {passive: true, capture: true}));
 window.fetch = async (...a) => {
+  if (Date.now() - lastInput > 90000) a[1] = {...(a[1] || {}), headers: {...((a[1] || {}).headers || {}), "X-ESC-Background": "1"}};
   const r = await _fetch(...a);
   if (r.status === 401 || r.status === 403) {
     try {
@@ -93,9 +97,6 @@ const css = document.createElement("style");
 css.textContent = `
   body.not-admin [data-admin], body.not-admin #setupBar, body.not-admin #cNew { display: none !important; }
   body.no-full [data-full] { display: none !important; }
-  body.not-admin #navPf button[data-v="organization"], body.not-admin #navPf button[data-v="mail"],
-  body.not-admin #navPf button[data-v="retention"], body.not-admin #navPf button[data-v="setup"],
-  body.no-full #navPf button[data-v="privacy"], body.no-full #navPf button[data-v="users"] { display: none !important; }
   body.ro #rSave, body.ro #rCancel, body.ro #rJobs button, body.ro #v-tenants .btn, body.ro #v-ses-settings .btn,
   body.ro #v-clients .btn, body.ro #clTen .linkbtn[id] { display: none !important; }
   .rolebar { background: #fff7e0; border: 1px solid #f2d48a; color: #6b4e00; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
@@ -109,13 +110,6 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 
-function markMenus() {
-  // global settings: admins only; privacy and users: full on at least one client
-  const m = { organization: "admin", mail: "admin", retention: "admin", setup: "admin", privacy: "full" };
-  document.querySelectorAll(".ctrl .ddm button[data-v]").forEach(b => {
-    const k = m[b.dataset.v]; if (k === "admin") b.setAttribute("data-admin", ""); else if (k === "full") b.setAttribute("data-full", "");
-  });
-}
 function applyRole() {
   const b = document.body;
   b.classList.toggle("not-admin", !isAdmin());
@@ -129,7 +123,6 @@ function applyRole() {
   if (!bar) { bar = document.createElement("div"); bar.id = "roleBar"; bar.className = "rolebar hidden"; $("main").prepend(bar); }
   bar.textContent = msg; bar.classList.toggle("hidden", !msg); bar.classList.toggle("off", !AUTH_ON);
 }
-markMenus();
 let lastClient = null;
 setInterval(() => { if (window.CUR_CLIENT !== lastClient) { lastClient = window.CUR_CLIENT; applyRole(); } }, 400);
 
@@ -174,7 +167,7 @@ function usersHtml() {
         <label></label><label style="color:inherit;padding-top:0" data-admin><input type="checkbox" name="is_admin"> ${esc(t("Admin (all clients and global settings)"))}</label>
         <label></label><label style="color:inherit;padding-top:0"><input type="checkbox" name="active" checked> ${esc(t("Active"))}</label>
         <label>${esc(t("Password"))}</label><div><input name="password" type="password" autocomplete="new-password" style="width:100%"><div class="muted" style="font-size:12px" id="uPwHint"></div></div>
-        <label>${esc(t("Access per client"))}</label><div><table id="uGrants"></table>
+        <label>${esc(t("Access per client"))}</label><div><div style="overflow-x:auto"><table id="uGrants"></table></div>
           <div class="muted" style="font-size:12px">${esc(t("Read: views data and reports. Full: also tenants, credentials, schedules, retention, privacy, deletion and users of the client. Pseudonymised: addresses, user names and subjects are masked."))}</div></div>
         <label></label><div class="row"><button type="button" class="btn" id="uSave">${esc(t("Save"))}</button>
           <button type="button" class="btn sec hidden" id="uUnlock">${esc(t("Unlock"))}</button>
@@ -235,7 +228,7 @@ async function loadUsers() {
   $("#uNew").onclick = () => editUser(null);
   $("#uSave").onclick = async () => { const r = await post("/api/users/save", formData()); if (r.error) return note("#uMsg", r.error, false);
     U_EDIT = r.user.id; await loadUsers(); note("#uMsg", t("Saved."), true); };
-  $("#uDel").onclick = async () => { const u = USERS.users.find(x => x.id === U_EDIT); if (!u || !confirm(t("Delete user “{u}”?", {u: u.username}))) return;
+  $("#uDel").onclick = async () => { const u = USERS.users.find(x => x.id === U_EDIT); if (!u || !(await ask(t("Delete user “{u}”?", {u: u.username}), {ok: "Delete user", danger: 1}))) return;
     const r = await post("/api/users/delete", {id: u.id}); if (r.error) return note("#uMsg", r.error, false); U_EDIT = null; loadUsers(); };
   $("#uRevoke").onclick = async () => { const r = await post("/api/users/revoke", {id: U_EDIT}); if (r.error) return note("#uMsg", r.error, false);
     await loadUsers(); note("#uMsg", t("Sessions ended."), true); };
@@ -246,12 +239,4 @@ async function loadUsers() {
 function loadUsersKeep() { document.querySelectorAll("#uTable [data-u]").forEach(tr => tr.style.background = +tr.dataset.u === U_EDIT ? "#f1f5fb" : ""); }
 loaders.users = loadUsers;
 
-// Settings menu entry
-const menu = document.querySelector(".ctrl .ddm");
-if (menu) {
-  const b = document.createElement("button"); b.dataset.v = "users"; b.setAttribute("data-full", ""); b.textContent = "Users";
-  const ref = menu.querySelector('button[data-v="privacy"]'); (ref ? ref.after(b) : menu.prepend(b));
-  b.onclick = () => { closeMenus(); (window.goto || (v => { show(v); loaders[v](); }))("users"); };
-  applyLang && applyLang();
-}
 })();

@@ -212,8 +212,8 @@ Watchpost reads the **Email Data Feeds** (ETDR). You need:
 3. A dedicated portal user for Watchpost with the **View Statistics** right for ETDR (add Click-time and Isolation if
    you use them) and nothing else. Do not reuse a personal admin account.
 
-In Watchpost: Settings › Clients (add the client), then Settings › Email Security tenants: user name, password,
-collection interval, *Test connection*, *Collect now*. If the feed returns only isolation records and no messages,
+In Watchpost: Settings › Add client or tenant (guided, step by step): user name, password,
+collection interval; the test and the first collection run by themselves. If the feed returns only isolation records and no messages,
 the Data Feed setting or the View Statistics right is missing (see [Troubleshooting](#troubleshooting)).
 
 After turning the Data Feed setting on, wait 10–15 minutes and move the collector's cursor so it picks up the new data
@@ -233,8 +233,8 @@ Watchpost uses the ICDm REST API with read-only rights.
 3. Grant only view/read rights for events (Event Search), incidents (needs SES Complete) and devices. Do not grant
    commands, policies, quarantine or any manage/delete right.
 4. Save, then **⋯ › Client Secret** and copy the **OAuth Credentials** value. Store it in a password manager.
-5. In Watchpost: Settings › Symantec Endpoint tenants: region (US/EU from the console address), the OAuth
-   credentials, *Test connection*, *Collect now*.
+5. In Watchpost: Settings › Add client or tenant › Symantec Endpoint: region (US/EU from the console address), the OAuth
+   credentials; the test and the first collection run by themselves.
 
 The API allows 500 event searches per hour per tenant, shared with other integrations of that tenant; Watchpost
 stays below a configurable budget (default 200 per hour). To revoke access, delete the client application.

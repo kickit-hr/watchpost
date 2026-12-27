@@ -154,6 +154,8 @@ def save_config(ctl, sid, data, actor="local"):
     existing = get_config(ctl, sid)
     if data.get("is_new") and existing:
         return None, f"A tenant with ID '{sid}' already exists."
+    if "is_new" in data and not data["is_new"] and not existing:
+        return None, f"Tenant '{sid}' does not exist."
     client_id = str(data.get("client_id") or (existing["client_id"] if existing else "")).strip().lower()
     if not tenants.get_client(ctl, client_id):
         return None, "The selected client does not exist."

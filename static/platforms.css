@@ -1,5 +1,5 @@
 /* Left sidebar with platforms (Email Security.cloud, Symantec Endpoint, CBX) and the SES pages. */
-:root { --side: #0a1f33; --side-w: 232px; --c-ses: #e8710a; --c-esc: #005B94; --c-cbx: #8c959f;
+:root { --side: #0a1f33; --side-w: 250px; --c-ses: #e8710a; --c-esc: #005B94; --c-cbx: #8c959f;
         --sev-crit: #d1242f; --sev-major: #e8710a; --sev-minor: #c9a400; --sev-info: #8c959f; }
 .app { display: flex; min-height: 100vh; }
 .app > .col { flex: 1; min-width: 0; }
@@ -49,12 +49,22 @@ header h1[data-dyn] span { padding-left: 0; border-left: 0; }
 .home2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .statusline { color: var(--muted); font-size: 12.5px; }
 @media (max-width: 1000px) { .home2 { grid-template-columns: 1fr; } }
+/* sidebar navigation: the same on every page */
+#side .nr { position: relative; display: flex; align-items: center; }
+#side .tg { position: absolute; right: 14px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; font-size: 11px; }
+#side .sb { display: grid; margin: 0 12px 4px 39px; border-left: 1px solid var(--line); }
+#side .sb button { font: inherit; font-size: 13px; text-align: left; border: 0; border-left: 2px solid transparent; margin-left: -1px; background: none; color: inherit; padding: 3px 8px 3px 10px; cursor: pointer; border-radius: 0 6px 6px 0; }
+#side .nr:has(.tg) .it { padding-right: 40px; }
+#sideTg { display: none; }
 @media (max-width: 900px) {
   .app { flex-direction: column; }
-  #side { position: static; width: 100%; height: auto; flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 6px; }
-  #side .grp, #side .logo, #side .spacer, #side .tx small { display: none; }
-  #side .it { width: auto; margin: 2px; }
-  #side .tsel { margin: 2px 6px; }
+  #side { position: sticky; top: 0; z-index: 15; width: 100%; height: auto; max-height: 100vh; flex: none; padding: 0; }
+  #side .logo { height: 52px; padding: 0 12px; }
+  #sideTg { display: block; margin-left: auto; width: 44px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font-size: 18px; cursor: pointer; }
+  #side .tsel, #side nav { display: none; }
+  #side.open .tsel, #side.open nav { display: block; }
+  #side.open { padding-bottom: 12px; }
+  #side .sb button { padding: 8px 10px; }
 }
 .prog { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .ctr { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 8px; }
@@ -63,10 +73,28 @@ header h1[data-dyn] span { padding-left: 0; border-left: 0; }
 .ctr .l { color: var(--muted); font-size: 12px; }
 .spin { display: inline-block; animation: spin 1.2s linear infinite; color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
-#v-ses-settings .two { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 #sesTable td:first-child b { white-space: nowrap; }
 button.btn:disabled { opacity: .5; cursor: default; }
-@media (max-width: 1100px) { #v-ses-settings .two { grid-template-columns: 1fr; } }
 .form textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--line, #d5dbe5); border-radius: 6px; resize: vertical; box-sizing: border-box; }
 #clTen h3 { margin: 18px 0 6px; font-size: 14px; }
 #clTen p { margin: 4px 0; }
+/* guided setup */
+.guide .su-nav li { cursor: default; }
+.guide .su-body { max-width: 860px; }
+.guide .row.su-foot { display: flex; align-items: center; flex-wrap: wrap; }
+.guide h2 { font-size: 17px; }
+.seg2 { display: flex; gap: 18px; margin: 0 0 16px; }
+.picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.pick { display: flex; gap: 12px; align-items: flex-start; text-align: left; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; cursor: pointer; }
+.pick:hover { border-color: var(--accent); }
+.pick .ic { flex: 0 0 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: rgba(0,91,148,.12); color: var(--c-esc); }
+.pick.ses .ic { background: rgba(194,65,12,.12); color: var(--c-ses); }
+.pick b { display: block; } .pick small { display: block; color: var(--muted); font-size: 12.5px; }
+.gdres { padding: 3px 10px !important; margin: 4px 0; white-space: nowrap; }
+.catpick, .ddsel.box { max-width: 100%; } .ddsel.box .ddb { max-width: 100%; } .ddsel.box .tx { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .guide .su-nav li:not(.cur) { display: none; } .guide .su-nav { padding: 8px 12px; } .guide .su-nav ol { margin: 0; } }
+/* question dialog */
+.askw { position: fixed; inset: 0; z-index: 60; background: rgba(18,27,36,.4); display: grid; place-items: center; padding: 16px; }
+.ask { background: var(--panel); border-radius: 12px; padding: 20px 22px; width: min(480px, 100%); box-shadow: 0 20px 60px rgba(18,27,36,.35); }
+.ask p { margin: 0 0 14px; overflow-wrap: anywhere; } .ask label { display: block; margin-bottom: 14px; } .ask input { width: 100%; margin-top: 6px; }
+.ask .row { display: flex; justify-content: flex-end; gap: 8px; }

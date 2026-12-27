@@ -226,8 +226,9 @@ def create_session(con, uid, ip="", ua=""):
     return token
 
 
-def session_user(con, token):
-    """Principal for a valid session token (refreshes last_seen), otherwise None."""
+def session_user(con, token, touch=True):
+    """Principal for a valid session token, otherwise None. touch=False (automatic refresh of an open page)
+    does not count as activity, so an unattended console still signs out after IDLE_SECONDS."""
     if not token or len(token) > 100:
         return None
     now = int(time.time())
@@ -241,7 +242,7 @@ def session_user(con, token):
     u = get_user(con, s["user_id"])
     if not u or not u["active"]:
         return None
-    if now - s["last_seen"] > 60:   # write at most once a minute
+    if touch and now - s["last_seen"] > 60:   # write at most once a minute
         con.execute("UPDATE user_session SET last_seen=? WHERE token_sha256=?", (now, s["token_sha256"]))
         con.commit()
     return principal(con, u)
