@@ -61,6 +61,24 @@ class OwnRecipients(unittest.TestCase):
                 a.direction = "in"
                 self.assertEqual(a.messages()["total"], r["n"], (name, r["k"]))
 
+    def test_rows_of_other_lists_match_too(self):
+        ts = int(time.time()) - 60
+        for i, (rcpt, mal) in enumerate([("x@own.example", "Bad.1"), ("x@own.example;y@own.example", "Bad.1"), ("x@own.example", None)]):
+            self.con.execute("INSERT INTO click_event(x_msg_ref, ts, recipient, url, risk) VALUES (?,?,?,?,?)", ("m1", ts + i, rcpt, f"https://e.example/{i}", 5))
+            self.con.execute("INSERT INTO incident(x_msg_ref, ts, security_service, verdict, action, malware_name, category) VALUES (?,?,?,?,?,?,?)",
+                             ("m1", ts + i, "Anti-Malware", f"v{i}", "Quarantined", mal, "Malware"))
+        a = self.api()
+        self.assertEqual(a.summary()["incidents"], a.incidents()["total"])
+        for name, key, call in (("users", "user_is", "clicks"), ("malware", "malware_is", "incidents"), ("recipients", "rcpt_is", "quarantine")):
+            full = getattr(self.api(), call)()
+            self.assertTrue(full[name])
+            for r in full[name]:
+                a = self.api()
+                a.q = {key: [r["k"]]}
+                d = getattr(a, call)()
+                self.assertEqual((d["total"], len(d["rows"])), (r["n"], r["n"]), (call, r["k"]))
+                self.assertEqual(d[name], full[name])
+
     def test_report(self):
         now = int(time.time())
         d = report.build(self.con, now - 86400, now, ["own.example"])
