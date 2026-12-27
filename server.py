@@ -235,9 +235,12 @@ class Api:
         cats = self.rows(f"SELECT m.category k, COUNT(*) n {base} GROUP BY m.category ORDER BY n DESC", args)
         if self.p("summary"):
             return {"total": everything, "categories": cats, "rows": [], "recipients": []}
-        # a recipient chosen in the list below filters only the messages; tiles and the recipient list stay complete
+        # a chosen recipient or category tile filters only the messages; tiles and the recipient list stay complete
         one, one_args = [], []
         self.exact_sql(one, one_args)
+        if self.p("cat_is"):
+            one.append("m.category=?")
+            one_args.append(self.p("cat_is"))
         sql_one = "".join(f" AND {w}" for w in one)
         total = self.con.execute(f"SELECT COUNT(*) {base}{sql_one}", args + one_args).fetchone()[0] if one else everything
         limit, offset = self.page()

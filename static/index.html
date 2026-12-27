@@ -1311,13 +1311,13 @@ function gotoList(title, key, value, cats, all) {
 }
 // Filter of a list on the same page (row of a bar list above it), shown and removed the same way as SCOPE.
 const PICK = {};
-function pick(name, title, value, reload) { PICK[name] = {t: TEN(), title, value: value || ""}; reload(); $("#" + name).scrollIntoView({block: "nearest", behavior: "smooth"}); }
+function pick(name, title, value, reload, key) { PICK[name] = {t: TEN(), title, value: value || "", key}; reload(); $("#" + name).scrollIntoView({block: "nearest", behavior: "smooth"}); }
 function pickArg(name, key, reload) {
   if (PICK[name] && PICK[name].t !== TEN()) delete PICK[name];
   const p = PICK[name], b = $("#" + name); b.classList.toggle("hidden", !p); if (!p) return {};
-  b.innerHTML = `<span>${esc(t(p.title))}: <b>${esc(p.value || t("(unknown)"))}</b></span><span style="flex:1"></span><button type="button" class="linkbtn">${esc(t("Remove filter"))} ✕</button>`;
+  b.innerHTML = `<span>${esc(t(p.title))}: <b>${esc(p.value ? (p.key ? t(p.value) : p.value) : t("(unknown)"))}</b></span><span style="flex:1"></span><button type="button" class="linkbtn">${esc(t("Remove filter"))} ✕</button>`;
   b.querySelector("button").onclick = () => { delete PICK[name]; reload(); };
-  return {[key]: p.value || "~none~"};
+  return {[p.key || key]: p.value || "~none~"};
 }
 function drawScope() {
   if (SCOPE && SCOPE.t !== TEN()) SCOPE = null;
@@ -1419,7 +1419,9 @@ function quarantineExtra(d) {
   const n = k => (d.categories.find(c => c.k === k) || {}).n || 0;
   const k = [["Total quarantined", d.all ?? d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
              ["Policy", n("Policy"), "--c-policy"], ["Spam", n("Spam"), "--c-spam"]];
-  $("#qKpis").innerHTML = k.map(([l, v, col]) => `<div class="card kpi" style="border-top-color:${css(col)};cursor:default"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  const cur = PICK.qPick && PICK.qPick.key ? PICK.qPick.value : null;
+  $("#qKpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi${i && l === cur ? " cur" : ""}" data-c="${i ? l : ""}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  $("#qKpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { if (el.dataset.c) pick("qPick", "Category", el.dataset.c, () => loadQuarantine(), "cat_is"); else { delete PICK.qPick; loadQuarantine(); } });
   bars($("#qRcpt"), d.recipients, r => pick("qPick", "Recipient", r.k, () => loadQuarantine()));
 }
 

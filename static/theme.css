@@ -280,3 +280,4 @@ header h1[data-dyn] { display: block; line-height: 1.25; }
 @media (max-width: 900px) { #side:not(.open) #sideNav { display: none; } }
 #side .tx b { font-size: 13.5px; letter-spacing: -.01em; } #side .it { gap: 8px; } #side .nr:has(.tg) .it { padding-right: 34px; } #side .tg { right: 13px; width: 22px; }
 .row.su-foot { display: flex; align-items: center; }
+#aKpis .kpi:hover { transform: none; box-shadow: var(--sh); }

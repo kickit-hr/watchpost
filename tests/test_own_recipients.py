@@ -72,7 +72,8 @@ class OwnRecipients(unittest.TestCase):
         for name, key, call in (("users", "user_is", "clicks"), ("malware", "malware_is", "incidents"), ("recipients", "rcpt_is", "quarantine")):
             full = getattr(self.api(), call)()
             self.assertTrue(full[name])
-            for r in full[name]:
+            pairs = [(r, key) for r in full[name]] + [(r, "cat_is") for r in full.get("categories", [])]
+            for r, key in pairs:
                 a = self.api()
                 a.q = {key: [r["k"]]}
                 d = getattr(a, call)()
