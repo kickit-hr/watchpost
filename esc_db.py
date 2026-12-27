@@ -142,6 +142,40 @@ def _migrate_categories(con):
     con.commit()
 
 
+# UNIQUE constraints treat NULLs as different values, so a record received twice (a cursor reset, or a manual run at
+# the same time as the worker) was stored twice whenever a key column was empty (e.g. malware_name of spam).
+# These indexes compare NULL as ''. x_msg_ref stays as is: rows without a message reference cannot be matched safely.
+_DEDUPE_KEYS = {
+    "ux_incident_key": ("incident", "x_msg_ref, COALESCE(security_service,''), COALESCE(verdict,''), "
+                                    "COALESCE(action,''), COALESCE(malware_name,'')"),
+    "ux_click_key": ("click_event", "x_msg_ref, ts, COALESCE(recipient,''), COALESCE(url,'')"),
+    "ux_isolation_key": ("isolation_event", "x_msg_ref, ts, COALESCE(url,''), COALESCE(event,'')"),
+    "ux_item_key": ("message_item", "x_msg_ref, idx, COALESCE(name_or_url,'')"),
+}
+
+
+def _missing_dedupe_indexes(con):
+    have = {r["name"] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    return [k for k in _DEDUPE_KEYS if k not in have]
+
+
+def _migrate_duplicates(con):
+    """Once per database: removes duplicates stored by versions before 1.1 (keeps the first row), adds the indexes."""
+    if not _missing_dedupe_indexes(con):
+        return
+    con.execute("BEGIN IMMEDIATE")  # web and worker may open the database at the same time
+    try:
+        for name in _missing_dedupe_indexes(con):
+            table, key = _DEDUPE_KEYS[name]
+            con.execute(f"DELETE FROM {table} WHERE x_msg_ref IS NOT NULL AND rowid NOT IN "
+                        f"(SELECT MIN(rowid) FROM {table} GROUP BY {key})")
+            con.execute(f"CREATE UNIQUE INDEX {name} ON {table}({key})")
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+
+
 def connect(path=DB_PATH):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     con = sqlite3.connect(path)
@@ -149,6 +183,7 @@ def connect(path=DB_PATH):
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     _migrate_categories(con)
+    _migrate_duplicates(con)
     return con
 
 

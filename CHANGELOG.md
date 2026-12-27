@@ -30,6 +30,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Users have a kind (own staff / client staff) and an authentication source, prepared for client access and
   Entra ID sign-in later.
 
+### Fixed
+- Email Security: records received twice (a cursor reset, or Collect now during automatic collection) no longer
+  create duplicate incidents, clicks, isolation events or attachments when a field such as the malware name is
+  empty. Existing duplicates are removed on the first start; the first copy is kept.
+
 ## [1.0.4] – 2026-12-16
 
 ### Fixed
