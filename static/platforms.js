@@ -579,7 +579,7 @@ async function loadHome() {
     <div class="pf">${first ? esc(first) : ""}</div><div class="row"><div class="v${hot ? " hot" : ""}">${off ? "–" : v}</div>${off ? "" : sp}</div><div class="l">${esc(l)}</div></button>`;
   $("#hLedger").innerHTML =
     tile("esc", "Email", nf(sum(escR, r => r.s.total)), t("messages total"), spark(eDay(null)), "overview", 0, !escOn) +
-    tile("esc", "", nf(thr), t("malware + phishing"), spark(eDay(["Malware", "Phishing/BEC"]), 1), "threats", 0, !escOn) +
+    tile("esc", "", nf(thr), t("malware + phishing"), spark(eDay(["Malware", "Phishing/BEC"]), 1), "mal-phish", 0, !escOn) +
     tile("esc", "", nf(aff), t("affected recipients"), "", "top", 0, !escOn) +
     tile("esc", "", nf(sum(escR, r => r.s.clicks)), t("click-time clicks"), "", "clicks", 0, !escOn) + `<div class="lgap"></div>` +
     tile("ses", "Endpoint", nf(sum(sesR, r => r.s.detections)), t("detections (major+)"), spark(sDay(["critical", "major"]), 1), "ses-events", 0, !sesOn) +
@@ -628,7 +628,8 @@ async function loadHome() {
       <td><span class="pft ${r.pf}">${esc(r.pf === "esc" ? "Email" : "Endpoint")}${esc(r.tn)}</span></td>${tdx(r.ev, 1)}<td class="trunc mono" title="${esc(r.obj)}">${esc(r.obj)}</td></tr>`; });
   $("#hLatest").innerHTML = rows.length ? html : `<tr><td class="muted">${esc(t("No data for the selected period."))}</td></tr>`;
   $("#hLatest").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => rows[tr.dataset.i].go());
-  document.querySelectorAll("#v-home [data-go2]").forEach(b => b.onclick = ev => { ev.stopPropagation(); goto(b.dataset.go2); });
+  document.querySelectorAll("#v-home [data-go2]").forEach(b => b.onclick = ev => { ev.stopPropagation();
+    if (b.dataset.go2 === "mal-phish") gotoSearch({category: ["Malware", "Phishing/BEC"]}); else goto(b.dataset.go2); });
 }
 // KPI tiles above every Symantec Endpoint subpage (Overview, Events, Incidents, Devices)
 const SES_KPI_VIEWS = ["ses-overview", "ses-events", "ses-incidents", "ses-devices"];

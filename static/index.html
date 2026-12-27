@@ -234,7 +234,7 @@
     <div class="grid two">
       <div class="card"><h2>Incidents by service</h2><div id="tSvc"></div></div>
       <div class="card"><h2>Top malware</h2><div id="tMal"></div></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Incidents <span class="muted" id="tCount"></span></h2>
+      <div class="card" style="grid-column: 1 / -1"><h2>Incidents <span class="muted" id="tCount"></span></h2><div class="setup-bar hidden" id="tPick" data-dyn></div>
         <div class="lbar" id="tBar"></div><div class="scroll"><table id="tTable"></table></div><div class="pager" id="tPg"></div></div>
     </div>
   </section>
@@ -247,6 +247,7 @@
         <input name="subject" placeholder="Subject">
         <button class="btn">Search</button>
     </form>
+    <div class="setup-bar hidden" id="sScope" style="margin-bottom:0" data-dyn></div>
     <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="lbar" id="sBar"></div><div class="scroll"><table id="sTable"></table></div><div class="pager" id="sPg"></div></div>
   </section>
 
@@ -260,7 +261,7 @@
     <div class="grid two">
       <div class="card"><h2>Recipients with the most quarantined messages</h2><div id="qRcpt"></div></div>
       <div class="card"><h2>About this view</h2><p class="muted">This list comes from the Data Feed: messages that Email Security.cloud quarantined (action Quarantined or an AV Quarantine PEN ID). The feed does not report whether a message was later released or deleted; releasing is done in the portal (Admin Quarantine).</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Quarantined messages <span class="muted" id="qCount"></span></h2><div class="lbar" id="qBar"></div><div class="scroll"><table id="qTable"></table></div><div class="pager" id="qPg"></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Quarantined messages <span class="muted" id="qCount"></span></h2><div class="setup-bar hidden" id="qPick" data-dyn></div><div class="lbar" id="qBar"></div><div class="scroll"><table id="qTable"></table></div><div class="pager" id="qPg"></div></div>
     </div>
   </section>
 
@@ -277,7 +278,7 @@
     <div class="grid two">
       <div class="card"><h2>Users with the most clicks</h2><div id="cUsers"></div></div>
       <div class="card"><h2>What is click-time</h2><p class="muted">Clicks on rewritten URLs in messages (Click-time URL Protection). Risk is the URL score at the time of the click; high risk means the user tried to open a suspicious page.</p></div>
-      <div class="card" style="grid-column: 1 / -1"><h2>Clicks <span class="muted" id="cCount"></span></h2><div class="scroll"><table id="cTable"></table></div><div class="pager" id="cPg"></div></div>
+      <div class="card" style="grid-column: 1 / -1"><h2>Clicks <span class="muted" id="cCount"></span></h2><div class="setup-bar hidden" id="cPick" data-dyn></div><div class="scroll"><table id="cTable"></table></div><div class="pager" id="cPg"></div></div>
     </div>
   </section>
 
@@ -632,7 +633,7 @@ const HR = {
   "Message subject": "Predmet poruke",
   "Verdict": "Presuda",
   "Threats": "Prijetnje",
-  "Threats (malware + phishing)": "Prijetnje (malware + phishing)",
+  "Incidents (all detections)": "Incidenti (sve detekcije)", "Recipient": "Primatelj",
   "Showing demo data (the collector has not run yet).": "Prikazani su demo podaci (kolektor još nije pokrenut).",
   "6 months": "6 mjeseci",
   "12 months": "12 mjeseci",
@@ -926,6 +927,7 @@ const HR = {
   "Organisation": "Organizacija",
   "Setup": "Postavljanje",
   "Cancel": "Odustani", "Continue": "Nastavi", "Next step": "Dalje",
+  "Most attacked recipients": "Najnapadaniji primatelji", "inbound only": "samo dolazne", "quarantined": "karantena", "Sender domain": "Domena pošiljatelja", "Show all messages": "Prikaži sve poruke", "Remove filter": "Ukloni filtar",
   "New Email Security tenant": "Novi Email Security tenant",
   "No Email Security tenants.": "Nema Email Security tenanata.",
   "not collected yet": "još nije prikupljano",
@@ -1173,6 +1175,7 @@ function bars(el, rows, onClick) {
 // Verdict = verdict + malware name; Policy = the security service, plus the rule when the feed names one.
 // Which columns are shown and their order is one setting for all these lists (localStorage wp-msg-cols).
 const verdictTxt = r => [r.verdict, r.malware_name].filter(Boolean).join(" · ");
+const actionTxt = (a, pen) => pen && !/quarantin/i.test(a || "") ? [a, t("quarantined")].filter(Boolean).join(" · ") : a || "";
 const policyTxt = r => [r.security_service, r.reason && /rule|policy/i.test(r.reason) ? r.reason : ""].filter(Boolean).join(" · ");
 const MCOL = {
   time: ["Time", r => tdt(r.ts)],
@@ -1181,7 +1184,7 @@ const MCOL = {
   subject: ["Subject", r => tdx(r.subject, 1)],
   category: ["Category", r => `<td>${r.category ? tag(r.category) : ""}</td>`],
   verdict: ["Verdict", r => tdx(verdictTxt(r))],
-  action: ["Action", r => tdx(r.action || "")],
+  action: ["Action", r => tdx(actionTxt(r.action, r.pen_id))],
   policy: ["Policy", r => tdx(policyTxt(r))],
   direction: ["Direction", r => `<td>${r.is_outbound == null ? "" : r.is_outbound ? esc(t("out")) : esc(t("in"))}</td>`],
   severity: ["Severity", r => `<td>${esc(r.severity || "")}</td>`],
@@ -1300,11 +1303,36 @@ function msgList(o) {
   return L;
 }
 
-function gotoSearch(filters) {
+// A row of a top list opens only the messages that the list counted: direction and the exact value are in SCOPE
+// (shown above the results and removable), the categories are in the normal filter.
+let SCOPE = null;
+const LIST_CATS = {attacked: ["Malware", "Phishing/BEC", "Policy", "Other"], threats: ["Malware", "Phishing/BEC", "Policy", "Other", "Spam"]};
+function gotoList(title, key, value, cats, all) {
+  gotoSearch({}, {t: TEN(), title, value, all, cats, q: {dir: "in", [key]: value || "~none~"}});
+}
+// Filter of a list on the same page (row of a bar list above it), shown and removed the same way as SCOPE.
+const PICK = {};
+function pick(name, title, value, reload, key) { PICK[name] = {t: TEN(), title, value: value || "", key}; reload(); $("#" + name).scrollIntoView({block: "nearest", behavior: "smooth"}); }
+function pickArg(name, key, reload) {
+  if (PICK[name] && PICK[name].t !== TEN()) delete PICK[name];
+  const p = PICK[name], b = $("#" + name); b.classList.toggle("hidden", !p); if (!p) return {};
+  b.innerHTML = `<span>${esc(t(p.title))}: <b>${esc(p.value ? (p.key ? t(p.value) : p.value) : t("(unknown)"))}</b></span><span style="flex:1"></span><button type="button" class="linkbtn">${esc(t("Remove filter"))} ✕</button>`;
+  b.querySelector("button").onclick = () => { delete PICK[name]; reload(); };
+  return {[p.key || key]: p.value || "~none~"};
+}
+function drawScope() {
+  if (SCOPE && SCOPE.t !== TEN()) SCOPE = null;
+  const b = $("#sScope"); b.classList.toggle("hidden", !SCOPE); if (!SCOPE) return;
+  b.innerHTML = `<span>${esc(t(SCOPE.title))}: <b>${esc(SCOPE.value || t("(unknown)"))}</b> · ${esc(t("inbound only"))}</span><span style="flex:1"></span>
+    <button type="button" class="linkbtn">${esc(t(SCOPE.all && SCOPE.value ? "Show all messages" : "Remove filter"))} ✕</button>`;
+  b.querySelector("button").onclick = () => gotoSearch(SCOPE.all && SCOPE.value ? SCOPE.all : {});
+}
+function gotoSearch(filters, scope) {
+  SCOPE = scope || null;
   show("search");
   const f = $("#sForm");
   f.reset();
-  sL.f.category.set(filters.category ? [filters.category] : null);
+  sL.f.category.set(scope ? LIST_CATS[scope.cats] : filters.category ? [].concat(filters.category) : null);
   ["verdict", "action", "policy"].forEach(k => sL.f[k].set(null));
   Object.entries(filters).forEach(([k, v]) => { if (k !== "category" && f.elements[k]) f.elements[k].value = v; });
   loadSearch();
@@ -1313,7 +1341,7 @@ function gotoSearch(filters) {
 // KPI tiles: shown above every Email Security subpage; the content of the subpage changes below them.
 const KPI_DEF = s => { const c = s.categories || {}; return [
     ["Total messages", s.total, "--accent", {}],
-    ["Threats (malware + phishing)", (c["Malware"]||0) + (c["Phishing/BEC"]||0), "--c-malware", "threats"],
+    ["Incidents (all detections)", s.incidents, "--c-malware", "threats"],
     ["Malware", c["Malware"], "--c-malware", {category: "Malware"}],
     ["Phishing/BEC", c["Phishing/BEC"], "--c-phish", {category: "Phishing/BEC"}],
     ["Spam", c["Spam"], "--c-spam", {category: "Spam"}],
@@ -1324,7 +1352,10 @@ const KPI_DEF = s => { const c = s.categories || {}; return [
 function renderKpis(s) {
   const k = KPI_DEF(s);
   $("#kpis").innerHTML = k.map(([l, v, col, f], i) => `<div class="card kpi${f === view ? " cur" : ""}" data-i="${i}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
-  $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f === "string") { show(f); loaders[f](); } else gotoSearch(f); });
+  $("#kpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { const f = k[el.dataset.i][3]; if (typeof f !== "string") return gotoSearch(f);
+    Object.keys(PICK).forEach(x => delete PICK[x]);   // the tile counts everything, so its page opens without filters
+    if (f === "threats") { Object.values(tL.f).forEach(x => x.set(null)); $("#tSev").value = ""; }
+    show(f); loaders[f](); });
 }
 async function loadKpis() { renderKpis(await api("summary")); }
 let recentL = null;
@@ -1378,32 +1409,35 @@ const cPg = pager("#cPg", keep => loadClicks(keep)), aPg = pager("#aPg", keep =>
 const loadThreats = keep => tL.load(keep), loadSearch = keep => sL.load(keep), loadQuarantine = keep => qL.load(keep);
 function initLists() {
   recentL = msgList({bar: "#recentBar", table: "#recentInc", pg: "#recentPg", count: "#recentCount", fetch: f => api("incidents", f)});
-  tL = msgList({bar: "#tBar", table: "#tTable", pg: "#tPg", count: "#tCount", fetch: f => api("incidents", {severity: $("#tSev").value, ...f}),
-    after: d => { bars($("#tSvc"), d.by_service || []); bars($("#tMal"), d.malware || [], r => gotoSearch({q: r.k})); }});
-  sL = msgList({bar: "#sBar", table: "#sTable", pg: "#sPg", count: "#sCount", fetch: f => api("messages", {...Object.fromEntries(new FormData($("#sForm"))), ...f})});
+  tL = msgList({bar: "#tBar", table: "#tTable", pg: "#tPg", count: "#tCount", fetch: f => api("incidents", {severity: $("#tSev").value, ...f, ...pickArg("tPick", "malware_is", () => loadThreats())}),
+    after: d => { bars($("#tSvc"), d.by_service || [], r => { tL.f.policy.set([r.k || ""]); loadThreats(); });
+      bars($("#tMal"), d.malware || [], r => { Object.values(tL.f).forEach(f => f.set(null)); $("#tSev").value = ""; pick("tPick", "Malware", r.k, () => loadThreats()); }); }});
+  sL = msgList({bar: "#sBar", table: "#sTable", pg: "#sPg", count: "#sCount", fetch: f => { drawScope(); return api("messages", {...Object.fromEntries(new FormData($("#sForm"))), ...f, ...(SCOPE ? SCOPE.q : {})}); }});
   qL = msgList({bar: "#qBar", table: "#qTable", pg: "#qPg", count: "#qCount", pen: true, empty: "No quarantined messages in the selected period.",
-    fetch: f => api("quarantine", {kind: $("#qKind").value, q: $("#qText").value, ...f}), after: quarantineExtra});
+    fetch: f => api("quarantine", {kind: $("#qKind").value, q: $("#qText").value, ...f, ...pickArg("qPick", "rcpt_is", () => loadQuarantine())}), after: quarantineExtra});
 }
 function quarantineExtra(d) {
   const n = k => (d.categories.find(c => c.k === k) || {}).n || 0;
-  const k = [["Total quarantined", d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
+  const k = [["Total quarantined", d.all ?? d.total, "--accent"], ["Malware", n("Malware"), "--c-malware"], ["Phishing/BEC", n("Phishing/BEC"), "--c-phish"],
              ["Policy", n("Policy"), "--c-policy"], ["Spam", n("Spam"), "--c-spam"]];
-  $("#qKpis").innerHTML = k.map(([l, v, col]) => `<div class="card kpi" style="border-top-color:${css(col)};cursor:default"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
-  bars($("#qRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
+  const cur = PICK.qPick && PICK.qPick.key ? PICK.qPick.value : null;
+  $("#qKpis").innerHTML = k.map(([l, v, col], i) => `<div class="card kpi${i && l === cur ? " cur" : ""}" data-c="${i ? l : ""}" style="border-top-color:${css(col)}"><div class="v">${nf(v)}</div><div class="l">${esc(t(l))}</div></div>`).join("");
+  $("#qKpis").querySelectorAll(".kpi").forEach(el => el.onclick = () => { if (el.dataset.c) pick("qPick", "Category", el.dataset.c, () => loadQuarantine(), "cat_is"); else { delete PICK.qPick; loadQuarantine(); } });
+  bars($("#qRcpt"), d.recipients, r => pick("qPick", "Recipient", r.k, () => loadQuarantine()));
 }
 
 async function loadTop() {
   const d = await api("top");
-  bars($("#topRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
-  bars($("#topDom"), d.sender_domains, r => gotoSearch({sender: "@" + r.k}));
-  bars($("#topIp"), d.ips, r => gotoSearch({q: r.k}));
-  bars($("#topCty"), d.countries);
+  bars($("#topRcpt"), d.recipients, r => gotoList("Most attacked recipients", "rcpt_is", r.k, "attacked", {recipient: r.k}));
+  bars($("#topDom"), d.sender_domains, r => gotoList("Threat sender domains", "from_domain_is", r.k, "threats", {sender: "@" + r.k}));
+  bars($("#topIp"), d.ips, r => gotoList("Threat sender IP addresses", "ip_is", r.k, "threats", {q: r.k}));
+  bars($("#topCty"), d.countries, r => gotoList("Threat countries of origin", "country_is", r.k === "?" ? "" : r.k, "threats", null));
 }
 
 async function loadClicks(keep) {
-  const d = await api("clicks", cPg.q(keep));
+  const d = await api("clicks", {...cPg.q(keep), ...pickArg("cPick", "user_is", () => loadClicks())});
   $("#cCount").textContent = countTxt(d.total || 0);
-  bars($("#cUsers"), d.users, r => gotoSearch({recipient: r.k}));
+  bars($("#cUsers"), d.users, r => pick("cPick", "User", r.k, () => loadClicks()));
   $("#cTable").innerHTML = th(["Click time", "User", "URL", "Risk", "IP", "Message subject"]) +
     d.rows.map(r => `<tr class="click" data-ref="${esc(r.x_msg_ref)}">${tdt(r.ts)}${tdx(r.recipient)}${tdx(r.url, 1)}
       <td class="${r.risk >= 7 ? "bad" : (r.risk >= 4 ? "warn" : "")}">${esc(r.risk)}</td><td class="nw">${esc(r.clicker_ip)}</td>${tdx(r.subject, 1)}</tr>`).join("") ||
@@ -1422,7 +1456,7 @@ async function loadAuth(keep) {
   $("#aTable").innerHTML = th(["Domain", "Messages", "SPF fail", "DKIM fail", "DMARC fail", "Threats", "Look-alike of"]) +
     aPg.slice(d.rows, keep).map(r => `<tr class="click" data-d="${esc(r.domain)}">${tdx(r.domain, 1)}<td>${nf(r.total)}</td><td>${nf(r.spf_fail)}</td><td>${nf(r.dkim_fail)}</td><td>${nf(r.dmarc_fail)}</td>
       <td>${nf(r.threats)}</td><td>${r.lookalike ? `<span class="bad">${esc(r.lookalike)}</span>` : ""}</td></tr>`).join("");
-  $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoSearch({sender: "@" + tr.dataset.d}));
+  $("#aTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => gotoList("Sender domain", "from_domain_is", tr.dataset.d, null, {sender: "@" + tr.dataset.d}));
 }
 
 function loadAbout() {
@@ -1445,10 +1479,10 @@ async function openMsg(ref) {
   const d = await (await fetch(`/api/message?t=${encodeURIComponent(TEN())}&ref=${encodeURIComponent(ref)}`, { headers: { "X-ESC-Lang": LANG } })).json();
   const dr = $("#drawer");
   if (d.error) { dr.innerHTML = `<p>${esc(d.error)}</p>`; dr.classList.add("open"); return; }
-  const m = d.message;
+  const m = d.message, pen = ((d.raw || {}).emailInfo || {}).avQuarantinePenId || "";
   dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:17px">${esc(m.subject || t("(no subject)"))}</h2>
       <button class="btn" id="close">${t("Close")}</button></div>
-    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("action")}: ${esc(m.action)}</span>` : ""}</p>
+    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("action")}: ${esc(actionTxt(m.action, +pen !== 0 && pen))}</span>` : ""}</p>
     <dl>
       <dt>${t("Time")}</dt><dd>${dt(m.ts)}</dd><dt>${t("Direction")}</dt><dd>${m.is_outbound ? t("Outbound") : t("Inbound")}</dd>
       <dt>Envelope from</dt><dd>${esc(m.env_from)}</dd><dt>Header from</dt><dd>${esc(m.header_from)}</dd>

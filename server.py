@@ -171,6 +171,10 @@ class Api:
                 "COALESCE(m.action, i.action) action, i.verdict, i.malware_name, i.security_service, i.reason, i.severity, "
                 "m.sender_ip, m.country")
 
+    # A PEN ID means that the message is kept in the administrator quarantine, although the feed action is "Block".
+    PEN_COL = ("(SELECT NULLIF(NULLIF(CAST(json_extract(rp.payload, '$.emailInfo.avQuarantinePenId') AS TEXT), ''), '0') "
+               "FROM raw_event rp WHERE rp.id=m.raw_id) pen_id")
+
     # ---------- endpoints ----------
     def agg_dir(self):
         return {"in": " AND is_outbound=0", "out": " AND is_outbound=1"}.get(self.direction, "")
@@ -194,7 +198,7 @@ class Api:
         return {"total": total, "categories": {r["category"]: r["n"] for r in cats},
                 "inbound": next((r["n"] for r in dirs if r["is_outbound"] == 0), 0),
                 "outbound": next((r["n"] for r in dirs if r["is_outbound"] == 1), 0),
-                "clicks": clicks, "affected_recipients": affected,
+                "clicks": clicks, "affected_recipients": affected, "incidents": self.incident_count(),
                 "last_run": last_run[0] if last_run else None, "newest_message": newest,
                 "own_domains": own_domains(self.con, self.tenant),
                 "agg": self.agg, "detail_days": self.detail_days}
@@ -231,21 +235,48 @@ class Api:
         joined = self.facet_sql(where, args, self.MSG_FACETS)
         sql_where = " AND ".join(where) + self.dir_sql()
         base = f"FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC if joined else ''} WHERE {sql_where}"
-        total = self.con.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
+        everything = self.con.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
         cats = self.rows(f"SELECT m.category k, COUNT(*) n {base} GROUP BY m.category ORDER BY n DESC", args)
         if self.p("summary"):
-            return {"total": total, "categories": cats, "rows": [], "recipients": []}
+            return {"total": everything, "categories": cats, "rows": [], "recipients": []}
+        # a chosen recipient or category tile filters only the messages; tiles and the recipient list stay complete
+        one, one_args = [], []
+        self.exact_sql(one, one_args)
+        if self.p("cat_is"):
+            one.append("m.category=?")
+            one_args.append(self.p("cat_is"))
+        sql_one = "".join(f" AND {w}" for w in one)
+        total = self.con.execute(f"SELECT COUNT(*) {base}{sql_one}", args + one_args).fetchone()[0] if one else everything
         limit, offset = self.page()
         rows = self.rows(f"""SELECT {self.MSG_COLS}, {pen} pen_id
-                 FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC} WHERE {sql_where}
-                 ORDER BY m.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
+                 FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC} WHERE {sql_where}{sql_one}
+                 ORDER BY m.ts DESC LIMIT ? OFFSET ?""", args + one_args + [limit, offset])
         recips = Counter()
         own = own_domains(self.con, self.tenant)
         for r in self.con.execute(f"SELECT m.env_to, m.is_outbound {base}", args):
             for x in (json.loads(r[0] or "[]") if r[1] else report.own_rcpts(r[0], own)):
                 recips[x.lower()] += 1
-        return {"total": total, "categories": cats, "rows": rows,
+        return {"total": total, "all": everything, "categories": cats, "rows": rows,
                 "recipients": [{"k": k, "n": n} for k, n in recips.most_common(15)]}
+
+    def exact_sql(self, where, args):
+        """Filters of a row opened from a top list: exactly the messages that the list counted (NONE = empty value)."""
+        like = lambda v: re.sub(r"([\\\\%_])", r"\\\1", v)  # noqa: E731
+        v = self.p("rcpt_is")
+        if v:
+            where.append("m.env_to LIKE ? ESCAPE '\\'")
+            args.append(f'%"{like(v)}"%')
+        v = self.p("from_domain_is")
+        if v == self.NONE:
+            where.append("COALESCE(m.env_from,'') NOT LIKE '%@%'")
+        elif v:
+            where.append("rtrim(m.env_from,'>') LIKE ? ESCAPE '\\'")
+            args.append(f"%@{like(v)}")
+        for name, col in (("ip_is", "m.sender_ip"), ("country_is", "m.country")):
+            v = self.p(name)
+            if v:
+                where.append(f"COALESCE({col},'')=?")
+                args.append("" if v in (self.NONE, "?") else v)
 
     def messages(self):
         where, args = ["m.ts>=?"], [self.since]
@@ -267,10 +298,11 @@ class Api:
         if domain:
             where.append("m.env_from LIKE ?")
             args.append(f"%@{domain}")
+        self.exact_sql(where, args)
         sql_where = " AND ".join(where) + self.dir_sql()
         limit, offset = self.page(200)
         total = self.con.execute(f"SELECT COUNT(*) FROM message m {self.MSG_INC if joined else ''} WHERE {sql_where}", args).fetchone()[0]
-        rows = self.rows(f"""SELECT {self.MSG_COLS}, m.spf, m.dkim, m.dmarc
+        rows = self.rows(f"""SELECT {self.MSG_COLS}, m.spf, m.dkim, m.dmarc, {self.PEN_COL}
                              FROM message m {self.MSG_INC} WHERE {sql_where} ORDER BY m.ts DESC LIMIT ? OFFSET ?""",
                          args + [limit, offset])
         return {"total": total, "rows": rows}
@@ -288,8 +320,16 @@ class Api:
                 "clicks": self.rows("SELECT * FROM click_event WHERE x_msg_ref=? ORDER BY ts", (ref,)),
                 "raw": json.loads(raw["payload"]) if raw else None}
 
+    def incident_count(self):
+        """All incidents of the period: the number of rows on the Threats page without filters."""
+        return self.con.execute("SELECT COUNT(*) FROM incident i LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref "
+                                "WHERE i.ts>=?" + self.dir_sql(), (self.since,)).fetchone()[0]
+
     def incidents(self):
         where, args = ["i.ts>=?"], [self.since]
+        if self.p("malware_is"):
+            where.append("i.malware_name=?")
+            args.append(self.p("malware_is"))
         self.cat_sql("i.category", where, args)
         sev = self.p("severity")
         if sev:
@@ -299,7 +339,7 @@ class Api:
         limit, offset = self.page()
         frm = f"FROM incident i LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref WHERE {' AND '.join(where)}{self.dir_sql()}"
         total = self.con.execute(f"SELECT COUNT(*) {frm}", args).fetchone()[0]
-        rows = self.rows(f"""SELECT i.*, m.is_outbound, m.env_from, m.env_to, m.subject, m.sender_ip, m.country {frm}
+        rows = self.rows(f"""SELECT i.*, m.is_outbound, m.env_from, m.env_to, m.subject, m.sender_ip, m.country, {self.PEN_COL} {frm}
                              ORDER BY i.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
         by_service = self.rows(f"""SELECT security_service k, COUNT(*) n FROM incident i
                                    LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref
@@ -336,10 +376,12 @@ class Api:
 
     def clicks(self):
         limit, offset = self.page()
-        total = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE c.ts>=?{self.click_dom()}", (self.since,)).fetchone()[0]
+        user = self.p("user_is")   # one row of the user list; the list itself stays complete
+        one, args = (" AND COALESCE(c.recipient,'')=?", [self.since, "" if user == self.NONE else user]) if user else ("", [self.since])
+        total = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE c.ts>=?{self.click_dom()}{one}", args).fetchone()[0]
         rows = self.rows("""SELECT c.*, m.subject, m.env_from, m.category FROM click_event c
-                            LEFT JOIN message m ON m.x_msg_ref=c.x_msg_ref WHERE c.ts>=?""" + self.click_dom() + """ ORDER BY c.ts DESC LIMIT ? OFFSET ?""",
-                         (self.since, limit, offset))
+                            LEFT JOIN message m ON m.x_msg_ref=c.x_msg_ref WHERE c.ts>=?""" + self.click_dom() + one + """ ORDER BY c.ts DESC LIMIT ? OFFSET ?""",
+                         (*args, limit, offset))
         users = self.rows(f"""SELECT recipient k, COUNT(*) n, MAX(risk) risk FROM click_event c WHERE ts>=?{self.click_dom()}
                              GROUP BY 1 ORDER BY 2 DESC LIMIT 10""", (self.since,))
         return {"rows": rows, "total": total, "users": users}
