@@ -80,6 +80,17 @@ class OwnRecipients(unittest.TestCase):
                 self.assertEqual((d["total"], len(d["rows"])), (r["n"], r["n"]), (call, r["k"]))
                 self.assertEqual(d[name], full[name])
 
+    def test_pen_id_in_every_message_list(self):
+        for ref, pen in (("m1", "35354_1798144849"), ("m2", "0")):
+            rid = self.con.execute("INSERT INTO raw_event(feed, received_at, x_msg_ref, payload) VALUES ('all',1,?,?)",
+                                   (ref, json.dumps({"emailInfo": {"avQuarantinePenId": pen}}))).lastrowid
+            self.con.execute("UPDATE message SET raw_id=?, action='Block' WHERE x_msg_ref=?", (rid, ref))
+        self.con.execute("INSERT INTO incident(x_msg_ref, ts, action, category) VALUES ('m1',?,'Block','Malware')", (int(time.time()) - 60,))
+        for call in ("messages", "incidents", "quarantine"):
+            pens = {r["x_msg_ref"]: r["pen_id"] for r in getattr(self.api(), call)()["rows"]}
+            self.assertEqual(pens["m1"], "35354_1798144849", call)
+            self.assertIsNone(pens.get("m2"))
+
     def test_report(self):
         now = int(time.time())
         d = report.build(self.con, now - 86400, now, ["own.example"])

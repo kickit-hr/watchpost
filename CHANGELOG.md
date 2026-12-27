@@ -30,6 +30,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   recipients of inbound threats (before: different recipient lists, outbound included), as on the Top lists page.
 - The tile that opens the Threats page counted malware and phishing messages while the page lists every incident. It
   is now "Incidents (all detections)" with the number of the page. On the home page "malware + phishing" opens those messages.
+- The action of a message with a PEN ID reads "Block · quarantined": the feed reports only "Block" for messages that
+  Anti-Malware keeps in the administrator quarantine.
 - The tiles of the Quarantine page filter its message list.
 - Rows of the bar lists on Click-time, Quarantine and Threats filter the list below them, and a sender domain on
   Authentication opens its inbound messages, so the number of rows is the number shown. Before, all messages of the

@@ -171,6 +171,10 @@ class Api:
                 "COALESCE(m.action, i.action) action, i.verdict, i.malware_name, i.security_service, i.reason, i.severity, "
                 "m.sender_ip, m.country")
 
+    # A PEN ID means that the message is kept in the administrator quarantine, although the feed action is "Block".
+    PEN_COL = ("(SELECT NULLIF(NULLIF(CAST(json_extract(rp.payload, '$.emailInfo.avQuarantinePenId') AS TEXT), ''), '0') "
+               "FROM raw_event rp WHERE rp.id=m.raw_id) pen_id")
+
     # ---------- endpoints ----------
     def agg_dir(self):
         return {"in": " AND is_outbound=0", "out": " AND is_outbound=1"}.get(self.direction, "")
@@ -298,7 +302,7 @@ class Api:
         sql_where = " AND ".join(where) + self.dir_sql()
         limit, offset = self.page(200)
         total = self.con.execute(f"SELECT COUNT(*) FROM message m {self.MSG_INC if joined else ''} WHERE {sql_where}", args).fetchone()[0]
-        rows = self.rows(f"""SELECT {self.MSG_COLS}, m.spf, m.dkim, m.dmarc
+        rows = self.rows(f"""SELECT {self.MSG_COLS}, m.spf, m.dkim, m.dmarc, {self.PEN_COL}
                              FROM message m {self.MSG_INC} WHERE {sql_where} ORDER BY m.ts DESC LIMIT ? OFFSET ?""",
                          args + [limit, offset])
         return {"total": total, "rows": rows}
@@ -335,7 +339,7 @@ class Api:
         limit, offset = self.page()
         frm = f"FROM incident i LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref WHERE {' AND '.join(where)}{self.dir_sql()}"
         total = self.con.execute(f"SELECT COUNT(*) {frm}", args).fetchone()[0]
-        rows = self.rows(f"""SELECT i.*, m.is_outbound, m.env_from, m.env_to, m.subject, m.sender_ip, m.country {frm}
+        rows = self.rows(f"""SELECT i.*, m.is_outbound, m.env_from, m.env_to, m.subject, m.sender_ip, m.country, {self.PEN_COL} {frm}
                              ORDER BY i.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
         by_service = self.rows(f"""SELECT security_service k, COUNT(*) n FROM incident i
                                    LEFT JOIN message m ON m.x_msg_ref=i.x_msg_ref

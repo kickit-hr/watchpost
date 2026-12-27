@@ -927,7 +927,7 @@ const HR = {
   "Organisation": "Organizacija",
   "Setup": "Postavljanje",
   "Cancel": "Odustani", "Continue": "Nastavi", "Next step": "Dalje",
-  "Most attacked recipients": "Najnapadaniji primatelji", "inbound only": "samo dolazne", "Sender domain": "Domena pošiljatelja", "Show all messages": "Prikaži sve poruke", "Remove filter": "Ukloni filtar",
+  "Most attacked recipients": "Najnapadaniji primatelji", "inbound only": "samo dolazne", "quarantined": "karantena", "Sender domain": "Domena pošiljatelja", "Show all messages": "Prikaži sve poruke", "Remove filter": "Ukloni filtar",
   "New Email Security tenant": "Novi Email Security tenant",
   "No Email Security tenants.": "Nema Email Security tenanata.",
   "not collected yet": "još nije prikupljano",
@@ -1175,6 +1175,7 @@ function bars(el, rows, onClick) {
 // Verdict = verdict + malware name; Policy = the security service, plus the rule when the feed names one.
 // Which columns are shown and their order is one setting for all these lists (localStorage wp-msg-cols).
 const verdictTxt = r => [r.verdict, r.malware_name].filter(Boolean).join(" · ");
+const actionTxt = (a, pen) => pen && !/quarantin/i.test(a || "") ? [a, t("quarantined")].filter(Boolean).join(" · ") : a || "";
 const policyTxt = r => [r.security_service, r.reason && /rule|policy/i.test(r.reason) ? r.reason : ""].filter(Boolean).join(" · ");
 const MCOL = {
   time: ["Time", r => tdt(r.ts)],
@@ -1183,7 +1184,7 @@ const MCOL = {
   subject: ["Subject", r => tdx(r.subject, 1)],
   category: ["Category", r => `<td>${r.category ? tag(r.category) : ""}</td>`],
   verdict: ["Verdict", r => tdx(verdictTxt(r))],
-  action: ["Action", r => tdx(r.action || "")],
+  action: ["Action", r => tdx(actionTxt(r.action, r.pen_id))],
   policy: ["Policy", r => tdx(policyTxt(r))],
   direction: ["Direction", r => `<td>${r.is_outbound == null ? "" : r.is_outbound ? esc(t("out")) : esc(t("in"))}</td>`],
   severity: ["Severity", r => `<td>${esc(r.severity || "")}</td>`],
@@ -1478,10 +1479,10 @@ async function openMsg(ref) {
   const d = await (await fetch(`/api/message?t=${encodeURIComponent(TEN())}&ref=${encodeURIComponent(ref)}`, { headers: { "X-ESC-Lang": LANG } })).json();
   const dr = $("#drawer");
   if (d.error) { dr.innerHTML = `<p>${esc(d.error)}</p>`; dr.classList.add("open"); return; }
-  const m = d.message;
+  const m = d.message, pen = ((d.raw || {}).emailInfo || {}).avQuarantinePenId || "";
   dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:17px">${esc(m.subject || t("(no subject)"))}</h2>
       <button class="btn" id="close">${t("Close")}</button></div>
-    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("action")}: ${esc(m.action)}</span>` : ""}</p>
+    <p>${tag(m.category)} ${m.action ? `<span class="muted">${t("action")}: ${esc(actionTxt(m.action, +pen !== 0 && pen))}</span>` : ""}</p>
     <dl>
       <dt>${t("Time")}</dt><dd>${dt(m.ts)}</dd><dt>${t("Direction")}</dt><dd>${m.is_outbound ? t("Outbound") : t("Inbound")}</dd>
       <dt>Envelope from</dt><dd>${esc(m.env_from)}</dd><dt>Header from</dt><dd>${esc(m.header_from)}</dd>
