@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] – unreleased
+## [Unreleased]
 
 ### Added
 - Guided setup (Settings › Add client or tenant): client, platform, access data, connection test, collection and
