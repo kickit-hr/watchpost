@@ -247,6 +247,7 @@
         <input name="subject" placeholder="Subject">
         <button class="btn">Search</button>
     </form>
+    <div class="setup-bar hidden" id="sScope" style="margin-bottom:0" data-dyn></div>
     <div class="card"><h2>Messages <span class="muted" id="sCount"></span></h2><div class="lbar" id="sBar"></div><div class="scroll"><table id="sTable"></table></div><div class="pager" id="sPg"></div></div>
   </section>
 
@@ -926,6 +927,7 @@ const HR = {
   "Organisation": "Organizacija",
   "Setup": "Postavljanje",
   "Cancel": "Odustani", "Continue": "Nastavi", "Next step": "Dalje",
+  "Most attacked recipients": "Najnapadaniji primatelji", "inbound only": "samo dolazne", "Show all messages": "Prikaži sve poruke", "Remove filter": "Ukloni filtar",
   "New Email Security tenant": "Novi Email Security tenant",
   "No Email Security tenants.": "Nema Email Security tenanata.",
   "not collected yet": "još nije prikupljano",
@@ -1300,11 +1302,26 @@ function msgList(o) {
   return L;
 }
 
-function gotoSearch(filters) {
+// A row of a top list opens only the messages that the list counted: direction and the exact value are in SCOPE
+// (shown above the results and removable), the categories are in the normal filter.
+let SCOPE = null;
+const LIST_CATS = {attacked: ["Malware", "Phishing/BEC", "Policy", "Other"], threats: ["Malware", "Phishing/BEC", "Policy", "Other", "Spam"]};
+function gotoList(title, key, value, cats, all) {
+  gotoSearch({}, {t: TEN(), title, value, all, cats, q: {dir: "in", [key]: value || "~none~"}});
+}
+function drawScope() {
+  if (SCOPE && SCOPE.t !== TEN()) SCOPE = null;
+  const b = $("#sScope"); b.classList.toggle("hidden", !SCOPE); if (!SCOPE) return;
+  b.innerHTML = `<span>${esc(t(SCOPE.title))}: <b>${esc(SCOPE.value || t("(unknown)"))}</b> · ${esc(t("inbound only"))}</span><span style="flex:1"></span>
+    <button type="button" class="linkbtn">${esc(t(SCOPE.all && SCOPE.value ? "Show all messages" : "Remove filter"))} ✕</button>`;
+  b.querySelector("button").onclick = () => gotoSearch(SCOPE.all && SCOPE.value ? SCOPE.all : {});
+}
+function gotoSearch(filters, scope) {
+  SCOPE = scope || null;
   show("search");
   const f = $("#sForm");
   f.reset();
-  sL.f.category.set(filters.category ? [filters.category] : null);
+  sL.f.category.set(scope ? LIST_CATS[scope.cats] : filters.category ? [filters.category] : null);
   ["verdict", "action", "policy"].forEach(k => sL.f[k].set(null));
   Object.entries(filters).forEach(([k, v]) => { if (k !== "category" && f.elements[k]) f.elements[k].value = v; });
   loadSearch();
@@ -1380,7 +1397,7 @@ function initLists() {
   recentL = msgList({bar: "#recentBar", table: "#recentInc", pg: "#recentPg", count: "#recentCount", fetch: f => api("incidents", f)});
   tL = msgList({bar: "#tBar", table: "#tTable", pg: "#tPg", count: "#tCount", fetch: f => api("incidents", {severity: $("#tSev").value, ...f}),
     after: d => { bars($("#tSvc"), d.by_service || []); bars($("#tMal"), d.malware || [], r => gotoSearch({q: r.k})); }});
-  sL = msgList({bar: "#sBar", table: "#sTable", pg: "#sPg", count: "#sCount", fetch: f => api("messages", {...Object.fromEntries(new FormData($("#sForm"))), ...f})});
+  sL = msgList({bar: "#sBar", table: "#sTable", pg: "#sPg", count: "#sCount", fetch: f => { drawScope(); return api("messages", {...Object.fromEntries(new FormData($("#sForm"))), ...f, ...(SCOPE ? SCOPE.q : {})}); }});
   qL = msgList({bar: "#qBar", table: "#qTable", pg: "#qPg", count: "#qCount", pen: true, empty: "No quarantined messages in the selected period.",
     fetch: f => api("quarantine", {kind: $("#qKind").value, q: $("#qText").value, ...f}), after: quarantineExtra});
 }
@@ -1394,10 +1411,10 @@ function quarantineExtra(d) {
 
 async function loadTop() {
   const d = await api("top");
-  bars($("#topRcpt"), d.recipients, r => gotoSearch({recipient: r.k}));
-  bars($("#topDom"), d.sender_domains, r => gotoSearch({sender: "@" + r.k}));
-  bars($("#topIp"), d.ips, r => gotoSearch({q: r.k}));
-  bars($("#topCty"), d.countries);
+  bars($("#topRcpt"), d.recipients, r => gotoList("Most attacked recipients", "rcpt_is", r.k, "attacked", {recipient: r.k}));
+  bars($("#topDom"), d.sender_domains, r => gotoList("Threat sender domains", "from_domain_is", r.k, "threats", {sender: "@" + r.k}));
+  bars($("#topIp"), d.ips, r => gotoList("Threat sender IP addresses", "ip_is", r.k, "threats", {q: r.k}));
+  bars($("#topCty"), d.countries, r => gotoList("Threat countries of origin", "country_is", r.k === "?" ? "" : r.k, "threats", null));
 }
 
 async function loadClicks(keep) {

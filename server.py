@@ -247,6 +247,25 @@ class Api:
         return {"total": total, "categories": cats, "rows": rows,
                 "recipients": [{"k": k, "n": n} for k, n in recips.most_common(15)]}
 
+    def exact_sql(self, where, args):
+        """Filters of a row opened from a top list: exactly the messages that the list counted (NONE = empty value)."""
+        like = lambda v: re.sub(r"([\\\\%_])", r"\\\1", v)  # noqa: E731
+        v = self.p("rcpt_is")
+        if v:
+            where.append("m.env_to LIKE ? ESCAPE '\\'")
+            args.append(f'%"{like(v)}"%')
+        v = self.p("from_domain_is")
+        if v == self.NONE:
+            where.append("COALESCE(m.env_from,'') NOT LIKE '%@%'")
+        elif v:
+            where.append("rtrim(m.env_from,'>') LIKE ? ESCAPE '\\'")
+            args.append(f"%@{like(v)}")
+        for name, col in (("ip_is", "m.sender_ip"), ("country_is", "m.country")):
+            v = self.p(name)
+            if v:
+                where.append(f"COALESCE({col},'')=?")
+                args.append("" if v in (self.NONE, "?") else v)
+
     def messages(self):
         where, args = ["m.ts>=?"], [self.since]
         for field, col in (("sender", "m.env_from"), ("recipient", "m.env_to"), ("subject", "m.subject"),
@@ -267,6 +286,7 @@ class Api:
         if domain:
             where.append("m.env_from LIKE ?")
             args.append(f"%@{domain}")
+        self.exact_sql(where, args)
         sql_where = " AND ".join(where) + self.dir_sql()
         limit, offset = self.page(200)
         total = self.con.execute(f"SELECT COUNT(*) FROM message m {self.MSG_INC if joined else ''} WHERE {sql_where}", args).fetchone()[0]

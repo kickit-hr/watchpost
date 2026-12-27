@@ -28,6 +28,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A message addressed to several organisations no longer adds the domains and addresses of the others to the client's
   inbound domains, top recipients, quarantine recipients and reports. "Affected recipients" counts single own
   recipients of inbound threats (before: different recipient lists, outbound included), as on the Top lists page.
+- A row on the Top lists page opened every message of that recipient, sender domain or address. It now opens exactly
+  the messages the list counted; countries can be opened too.
 - "All clear" was shown without data. The home page now says "Incomplete data" when collection failed, is late or no
   platform is connected, and names a platform that is not part of the status.
 - The sign-out after 8 h without activity did not work while a page was open: automatic requests no longer count.

@@ -43,6 +43,24 @@ class OwnRecipients(unittest.TestCase):
         self.assertEqual({x["k"] for x in self.api().top()["recipients"]}, {"x@own.example", "y@mail.own.example"})
         self.assertEqual(self.api().summary()["affected_recipients"], 2)
 
+    def test_top_list_rows_open_exactly_the_counted_messages(self):
+        ts = int(time.time()) - 60
+        extra = [("a", 0, "s_1@bad.example", ["x@own.example"], "Policy", "1.1.1.1", "DE"), ("b", 0, "q@sub.bad.example", ["ax@own.example"], "Spam", "1.1.1.11", None),
+                 ("c", 0, "s@bad.example", ["x@own.example"], "Clean", "1.1.1.1", "DE"), ("d", 1, "x@own.example", ["x@own.example"], "Policy", "1.1.1.1", "DE"),
+                 ("e", 0, None, ["x@own.example"], "Spam", None, "")]
+        for ref, out, frm, to, cat, ip, cty in extra:
+            self.con.execute("INSERT INTO message(x_msg_ref, ts, is_outbound, env_from, env_to, category, sender_ip, country) VALUES (?,?,?,?,?,?,?,?)",
+                             (ref, ts, out, frm, json.dumps(to), cat, ip, cty))
+        top = self.api().top()
+        attacked = "Malware,Phishing/BEC,Policy,Other"
+        for name, key, cats in (("recipients", "rcpt_is", attacked), ("sender_domains", "from_domain_is", attacked + ",Spam"), ("ips", "ip_is", attacked + ",Spam")):
+            self.assertTrue(top[name])
+            for r in top[name]:
+                a = self.api()
+                a.q = {"dir": ["in"], "category": [cats], key: [r["k"] or "~none~"]}
+                a.direction = "in"
+                self.assertEqual(a.messages()["total"], r["n"], (name, r["k"]))
+
     def test_report(self):
         now = int(time.time())
         d = report.build(self.con, now - 86400, now, ["own.example"])
