@@ -289,10 +289,10 @@ const NAV = {all: [["home", "Overview"]], ses: [["ses-overview", "Overview"], ["
     ["Settings", [["ses-settings", "Symantec Endpoint tenants"], ["clients", "Clients"], ...(loaders.retention ? [["retention", "Data retention"]] : [])]]],
   reports: [["report", "Reports"]],
   settings: [["clients", "Clients"], ["tenants", "Email Security tenants"], ["ses-settings", "Symantec Endpoint tenants"], ...(loaders.organization ? [["organization", "Organisation"]] : []), ...(loaders.mail ? [["mail", "Outgoing mail"]] : []),
-    ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["status", "Status"]]};
+    ...(loaders.retention ? [["retention", "Data retention"]] : []), ...(loaders.privacy ? [["privacy", "Privacy"]] : []), ["users", "Users"], ["status", "Status"]]};
 let PF = "all", SESTEN = [], CLIENTS = [], CUR = null, SES_BUDGET = 200;
 try { CUR = localStorage.getItem("esc-client"); } catch {}
-const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "status"];
+const SETTINGS_VIEWS = ["setup", "clients", "tenants", "ses-settings", "organization", "mail", "retention", "privacy", "users", "status"];
 const cl = () => CLIENTS.find(c => c.id === CUR) || null;
 const escOfClient = () => (TENANTS || []).filter(x => x.client_id === CUR);
 const sesOfClient = () => SESTEN.filter(x => x.client_id === CUR);

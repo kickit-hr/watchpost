@@ -191,8 +191,9 @@ ROUTES = {"/api/ses/summary": "summary", "/api/ses/timeseries": "timeseries", "/
 EMPTY = {"rows": [], "events": 0, "devices": 0, "total": 0, "severity": {}, "config": {"configured": False}, "no_tenant": True}
 
 
-def client_of(ctl, q):
-    """Client from ?c=, otherwise from the ESC tenant ?t=, otherwise the first client."""
+def client_of(ctl, q, allowed=None):
+    """Client from ?c=, otherwise from the ESC tenant ?t=, otherwise the first (allowed) client.
+    allowed: client IDs the user may see (None = all); an explicit client outside it is returned as is (the caller refuses)."""
     cid = (q.get("c") or [""])[0]
     if cid and tenants.get_client(ctl, cid):
         return cid
@@ -200,24 +201,26 @@ def client_of(ctl, q):
     t = tenants.get(ctl, tid) if tid else None
     if t is not None:
         return t["client_id"]
-    rows = tenants.list_clients(ctl)
+    rows = [c for c in tenants.list_clients(ctl) if allowed is None or c["id"] in allowed]
     return rows[0]["id"] if rows else None
 
 
-def ses_tenant_from(ctl, q):
+def ses_tenant_from(ctl, q, allowed=None):
     sid = (q.get("s") or [""])[0]
     st = ses_collector.get_config(ctl, sid) if sid else None
     if st is None:
-        cid = client_of(ctl, q)
+        cid = client_of(ctl, q, allowed)
         rows = ses_collector.list_for_client(ctl, cid) if cid else []
         st = rows[0] if rows else None
     return st
 
 
-def clients_payload(ctl):
+def clients_payload(ctl, allowed=None):
     sts = ses_collector.all_configs(ctl).values()
     out = []
     for c in tenants.list_clients(ctl):
+        if allowed is not None and c["id"] not in allowed:
+            continue
         esc = [{"id": t["id"], "name": t["name"]} for t in ctl.execute(
             "SELECT id, name FROM tenant WHERE client_id=? ORDER BY name", (c["id"],))]
         ses = [{"id": s["id"], "name": s["name"], "configured": bool(s["cred_enc"])} for s in sts if s["client_id"] == c["id"]]
@@ -241,9 +244,11 @@ def _audit_read(h, st, action, detail):
 def handle_get(h, path, q, tenant_from):
     """Returns True if the path was handled. h = server.Handler."""
     if path == "/api/clients":
+        h.need_user()
+        h._pseudo = False
         ctl = tenants.control()
         try:
-            h.send_json({"clients": clients_payload(ctl)})
+            h.send_json({"clients": clients_payload(ctl, h.allowed())})
         finally:
             ctl.close()
         return True
@@ -251,23 +256,42 @@ def handle_get(h, path, q, tenant_from):
         return False
     ctl = tenants.control()
     try:
+        allowed = h.allowed()
         if path == "/api/ses/config":
-            cfgs = ses_collector.all_configs(ctl)
+            h.need_user()
+            h._pseudo = False
+            cfgs = {k: v for k, v in ses_collector.all_configs(ctl).items() if allowed is None or v["client_id"] in allowed}
             h.send_json({"configs": {k: dict(ses_collector.public(v), running=k in RUNNING) for k, v in cfgs.items()},
                          "regions": list(ses_collector.REGIONS), "collect_choices": ses_collector.COLLECT_CHOICES})
             return True
         if path in ("/api/ses/tenants", "/api/ses/clients"):
-            h.send_json({"tenants": ses_tenants(ctl), "clients": [{"id": c["id"], "name": c["name"]} for c in tenants.list_clients(ctl)],
+            h.need_user()
+            h._pseudo = False
+            h.send_json({"tenants": [x for x in ses_tenants(ctl) if allowed is None or x["client_id"] in allowed],
+                         "clients": [{"id": c["id"], "name": c["name"]} for c in tenants.list_clients(ctl)
+                                     if allowed is None or c["id"] in allowed],
                          "budget_es": ses_collector.budget("es"), "regions": list(ses_collector.REGIONS), "now": int(time.time())})
             return True
         if path not in ROUTES:
+            h.need_user()
             h.send_json({"error": "Unknown action."}, 404)
             return True
-        st = ses_tenant_from(ctl, q)
+        st = ses_tenant_from(ctl, q, allowed)
+        explicit = (q.get("c") or [""])[0] or (q.get("s") or [""])[0]
     finally:
         ctl.close()
     if st is None:
+        cid = client_of_safe(q)
+        if explicit and cid:
+            h.need(cid)   # a client without SES tenants: allowed?
+        else:
+            h.need_user()
         h.send_json(EMPTY)
+        return True
+    h.need(st["client_id"])
+    if h._pseudo and path == "/api/ses/events" and any((q.get(k) or [""])[0] for k in ("q", "user")):
+        h._pseudo = False
+        h.send_json({"error": "Search by text is not available with pseudonymised access."}, 403)
         return True
     con = ses_collector.connect_tenant(st)
     try:
@@ -285,6 +309,14 @@ def handle_get(h, path, q, tenant_from):
     finally:
         con.close()
     return True
+
+
+def client_of_safe(q):
+    ctl = tenants.control()
+    try:
+        return client_of(ctl, q, set())
+    finally:
+        ctl.close()
 
 
 def tenant_state(st):
@@ -336,6 +368,11 @@ def _run(sid, reset_hours):
 
 def handle_post(h, path, data, ctl):
     if path in ("/api/clients/save", "/api/clients/delete"):
+        cid = str(data.get("id") or "").strip().lower()
+        if tenants.get_client(ctl, cid) is not None and not (path.endswith("save") and data.get("is_new")):
+            h.need(cid, "full")
+        else:
+            h.need_admin()   # new client
         if path.endswith("save"):
             c, err = tenants.save_client(ctl, data, h.actor())
             h.send_json({"error": err}, 400) if err else h.send_json({"ok": True, "client": dict(c)})
@@ -350,6 +387,15 @@ def handle_post(h, path, data, ctl):
         return False
     sid = str(data.get("id") or "").strip().lower()
     st = ses_collector.get_config(ctl, sid) if sid else None
+    target = str(data.get("client_id") or "").strip().lower()
+    if st is not None:
+        h.need(st["client_id"], "full")
+        if path == "/api/ses/save" and target and target != st["client_id"]:
+            h.need(target, "full")   # moved to another client
+    elif path == "/api/ses/save" and target:
+        h.need(target, "full")
+    else:
+        h.need_any_full()
     if path == "/api/ses/test":
         cred = ses_collector.norm_credentials(data.get("credentials"))
         region = str(data.get("region") or "eu")

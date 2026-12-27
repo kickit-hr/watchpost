@@ -9,8 +9,8 @@ Self-hosted security reporting for **Symantec Email Security.cloud** and **Syman
 > may get an answer, or not. It comes without warranty or liability, see sections 7 and 8 of the
 > [Apache License 2.0](LICENSE). Test it before you rely on it.
 
-> The console has **no login** in this version: expose port 8765 only to your admin network, or use the optional
-> login profile. See [docs/INSTALL.md](docs/INSTALL.md#access-to-the-console).
+> The console requires a login with permissions per client (admin, full or read, optionally pseudonymised). Keep it on
+> an internal network or VPN. See [docs/INSTALL.md](docs/INSTALL.md#access-to-the-console).
 
 ## Run with Docker
 
@@ -31,10 +31,11 @@ curl -fsSL -o .env https://raw.githubusercontent.com/kickit-hr/watchpost/main/de
 docker compose up -d
 ```
 
-Open `http://<server>:8765`; a setup wizard guides through the first steps. On first start a master key is
+Open `http://<server>:8765` and create the first admin with the one-time setup token from
+`docker compose logs web`; a setup wizard then guides through the first steps. On first start a master key is
 created in `./secrets/master_key`: **back it up separately from `./data`**. Images: `ghcr.io/kickit-hr/watchpost`
-(linux/amd64, linux/arm64). Optional login in front of the console: `docker compose --profile auth up -d`
-(oauth2-proxy, Entra ID or any OIDC provider; see comments in `compose.yaml` and `.env.example`).
+(linux/amd64, linux/arm64). Optional HTTPS with a Let's Encrypt certificate that renews itself:
+`docker compose --profile tls up -d` (see [docs/INSTALL.md](docs/INSTALL.md#https-optional)).
 
 ## Documentation
 
@@ -66,6 +67,10 @@ Data is stored in `%LOCALAPPDATA%\watchpost` (Windows) or `./data`; override wit
 | `PUID` / `PGID` | `1000` / `1000` | Docker: owner of `./data` and `./secrets`, the app runs as this user |
 | `TZ` | `UTC` | Time zone for report schedules |
 | `WATCHPOST_REPORT_DIR` | `./reports` (Docker: `/data/reports`) | Generated reports |
+| `WATCHPOST_AUTH` | `on` | `off` switches the login off (everyone is admin; not recommended) |
+| `WATCHPOST_SESSION_IDLE_HOURS` / `WATCHPOST_SESSION_MAX_HOURS` | `8` / `24` | Session ends after inactivity / at most after login |
+| `WATCHPOST_COOKIE_SECURE` | `auto` | Secure session cookie: `auto` behind HTTPS (`X-Forwarded-Proto`), `1` always, `0` never |
+| `WATCHPOST_TRUSTED_PROXIES` | – | Reverse proxy addresses/networks whose `X-Forwarded-For` is used for the client address |
 
 Older `ESC_*` names are still accepted.
 

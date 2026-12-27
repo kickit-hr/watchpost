@@ -145,18 +145,28 @@ until curl -fs -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; do
     sleep 2
 done
 
+TOKEN=""
+for i in 1 2 3 4 5; do
+    TOKEN="$($SUDO cat "$DIR/data/setup_token" 2>/dev/null || true)"
+    [ -n "$TOKEN" ] && break
+    sleep 1
+done
+[ -n "$TOKEN" ] || TOKEN="(none: users already exist, or see: cd $DIR && $DOCKER compose logs web)"
+
 cat <<EOF
 
 ========================================================================
  Watchpost $VERSION is running.
 
- Console:     $URL   (setup wizard opens on first visit)
+ Console:     $URL
+ Setup token: $TOKEN
+              Enter it on the first visit to create the first admin.
  Folder:      $DIR
  Master key:  $DIR/secrets/master_key
               Copy it to a safe place NOW, apart from your data backup.
               Without it every stored password and API secret is lost.
 
- The console has NO login: allow port $PORT only from your admin network.
+ Keep port $PORT on an internal network or VPN (HTTPS: docs/INSTALL.md).
  Other host names: edit WATCHPOST_PUBLIC_HOST in $DIR/.env, then
                    cd $DIR && $DOCKER compose up -d
  Logs:             cd $DIR && $DOCKER compose logs -f web

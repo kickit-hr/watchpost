@@ -97,9 +97,17 @@ scp user@dockerhost:/opt/watchpost/secrets/master_key ./watchpost-master_key   #
 To build the image yourself instead of pulling it: `docker compose -f compose.yaml -f compose.build.yaml up -d --build`
 from a clone of the repository (`deploy/` folder).
 
-## First start and the setup wizard
+## First start, first admin and the setup wizard
 
-Open `http://<WATCHPOST_PUBLIC_HOST>:8765`. On a new installation the setup wizard opens:
+On the first start the web container prints a one-time **setup token** (`install.sh` prints it too):
+
+```sh
+docker compose logs web | grep -A1 "setup token"
+```
+
+Open `http://<WATCHPOST_PUBLIC_HOST>:8765`, enter the token and create the first admin (user name and a password of at
+least 12 characters). The token is also in `./data/setup_token` and is deleted once the admin exists. Then the setup
+wizard opens:
 
 1. **Check the environment**: folders, master key, disk, PDF browser, connections, clock. Red lines must be fixed;
    yellow connection lines matter only for the platforms you use. *Create test PDF* proves that PDF reports work.
@@ -114,10 +122,45 @@ Everything can be changed later under Settings. The wizard can be opened again f
 
 ## Access to the console
 
-This version has **no login**. Anyone who can reach the port can see all data and change all settings.
+The console requires a **login**. Keep it on an internal network or VPN anyway; it is not meant to face the internet.
 
-- Expose the port only to an admin network (VLAN, firewall rule, VPN). Never publish it to the internet.
-  The simplest control is a network firewall or VLAN in front of the host.
+### Users and permissions
+
+Settings › Users (or the menu under your initials, top right). Permissions are given per **client** and apply to all
+of the client's Email Security and Endpoint tenants:
+
+| | Admin | Full on a client | Read on a client |
+| --- | --- | --- | --- |
+| Dashboards, messages, incidents, events, devices, reports | all clients | ✓ | ✓ (optionally pseudonymised) |
+| Tenants, credentials, collection, schedules, retention per tenant, privacy requests, deleting tenants and the client | all clients | ✓ | – |
+| Users of the client (read/full on that client) | all users | ✓ | – |
+| New clients, admins, global settings (organisation, mail, global retention, setup), full audit log | ✓ | – | – |
+
+- **Pseudonymised** read access masks addresses and user names, hides subjects and leaves out raw events, in the
+  console as in pseudonymised reports; text search is off and only reports of pseudonymising schedules can be opened.
+- A new user (and a user whose password was reset) must change the password at the first login.
+- Passwords: at least 12 characters, stored as scrypt hashes. After 5 failed logins the account is locked for
+  15 minutes; many failures from one address are refused for a while.
+- Sessions end after 8 hours without activity and at most 24 hours after login (`WATCHPOST_SESSION_IDLE_HOURS`,
+  `WATCHPOST_SESSION_MAX_HOURS`). Ending a user's sessions, deactivating them or changing their password signs them out.
+- Users are of two kinds: own staff (internal) and client staff (external, never admin). Client staff are prepared for
+  later; when they get access, put a zero-trust access gateway (e.g. ZTNA) in front of the console.
+
+**Recovery** (nobody can sign in, forgotten password, locked account):
+
+```sh
+docker compose exec web python manage.py list-users
+docker compose exec web python manage.py reset-password <user>
+docker compose exec web python manage.py unlock <user>
+docker compose exec web python manage.py create-admin <user>
+```
+
+**Switching the login off** (`WATCHPOST_AUTH=off` in `.env`, then `docker compose up -d`): everyone works as an admin
+named `local`, as in 1.0. The console shows a red warning and the log one at every start. Not recommended.
+
+### Network
+
+- Expose the port only to an internal network (VLAN, firewall rule, VPN). Never publish it to the internet.
 - On the host itself: **ports published by Docker bypass `ufw` and `firewalld` rules**, so `ufw allow/deny 8765` has no
   effect. Either bind the console to one interface address in `.env` (`WATCHPOST_BIND=10.0.0.5`), or filter in the
   `DOCKER-USER` chain, for example to allow only the admin subnet `10.0.0.0/24`:
@@ -127,11 +170,35 @@ This version has **no login**. Anyone who can reach the port can see all data an
   ```
 
   This rule is lost on reboot unless you save it (e.g. `iptables-persistent` on Ubuntu/Debian).
-- Or put the optional login in front: set `WATCHPOST_BIND=127.0.0.1`, create `./secrets/auth_client_secret` and
-  `./secrets/auth_cookie_secret` (`openssl rand -base64 32 | tr -- '+/' '-_'`), fill the `AUTH_*` values in `.env`
-  (for Entra ID: an app registration with redirect URI `https://<WATCHPOST_PUBLIC_HOST>/oauth2/callback`) and run
-  `docker compose --profile auth up -d`. Put an HTTPS reverse proxy in front of port 4180 (Synology DSM 7: Control
-  Panel › Login Portal › Advanced › Reverse Proxy).
+
+### HTTPS (optional)
+
+Without HTTPS the password and the session cookie cross the internal network unencrypted. The `tls` profile puts
+Traefik in front of the console with a **Let's Encrypt** certificate that renews itself. Because the console is
+internal, the domain is proven through DNS (DNS-01) and no port has to be open from the internet. By default this goes
+through [acme-dns](https://github.com/joohoi/acme-dns): you create one CNAME once, and your main DNS zone needs no API.
+
+1. In `.env`:
+
+   ```
+   WATCHPOST_TLS_DOMAIN=watchpost.example.com
+   WATCHPOST_TLS_EMAIL=admin@example.com
+   WATCHPOST_PUBLIC_HOST=watchpost.example.com,10.0.0.5   # the domain must be listed here too
+   WATCHPOST_BIND=127.0.0.1                                # console only through HTTPS
+   WATCHPOST_TRUSTED_PROXIES=172.16.0.0/12                 # Docker networks: client address from Traefik
+   ```
+
+2. In your internal DNS, point `watchpost.example.com` to the Docker host.
+3. `docker compose --profile tls up -d`, then `docker compose logs tls`. On the first start the log asks for a CNAME
+   record, for example `_acme-challenge.watchpost.example.com CNAME <id>.auth.acme-dns.io`. Create it in the public
+   DNS zone of the domain, wait a few minutes and run `docker compose restart tls`.
+4. Open `https://watchpost.example.com`. The certificate renews automatically about 30 days before it expires.
+
+The certificate, the Let's Encrypt account and the acme-dns registration are kept in `./secrets/tls` (back it up with
+the rest of `./secrets`). `WATCHPOST_TLS_ACMEDNS_URL` points to another acme-dns server (default: the public
+`auth.acme-dns.io`). If your DNS provider has an API that Traefik supports, set `WATCHPOST_TLS_DNS_PROVIDER` to its
+code and add its credentials as environment variables in a `compose.override.yaml` (see the Traefik DNS provider list).
+On a Synology NAS, the DSM reverse proxy with its built-in Let's Encrypt certificate is an alternative.
 
 ## Connect Symantec Email Security.cloud
 

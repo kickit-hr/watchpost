@@ -2009,11 +2009,19 @@ $("#lang").onchange = () => {
 applyLang(); fillSelects(); $("#rForm").elements.lang.value = LANG;
 let start = "overview"; try { start = localStorage.getItem("esc-view") || "overview"; } catch {}
 // platforms.js (loaded after this script) defines bootApp: clients, filtered tenants, SES tenants
-document.addEventListener("DOMContentLoaded", () => (window.bootApp ? bootApp() : loadTenantsList().then(loadDomFilter))
+// auth.js (loaded last) defines ME_READY: the signed-in user; the setup wizard is for admins only
+document.addEventListener("DOMContentLoaded", () => (window.ME_READY || Promise.resolve())
+  .then(() => window.bootApp ? bootApp() : loadTenantsList().then(loadDomFilter))
   .then(loadSetupStatus)
-  .then(st => { if (st && !st.done) start = "setup"; show(loaders[start] ? start : "overview"); loaders[view](); }));
+  .then(st => { const admin = !window.ME || window.ME.is_admin;
+    if (st && !st.done && admin) start = "setup";
+    const full = admin || Object.values((window.ME && window.ME.grants) || {}).some(g => g.role === "full");
+    if (!admin && ["setup", "organization", "mail", "retention"].includes(start)) start = "home";
+    if (!full && ["users", "privacy"].includes(start)) start = "home";
+    show(loaders[start] ? start : "overview"); loaders[view](); }));
 </script>
 <script src="platforms.js"></script>
 <script src="ses-report.js"></script>
+<script src="auth.js"></script>
 </body>
 </html>

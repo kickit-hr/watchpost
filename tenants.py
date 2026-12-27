@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sqlite3
+import threading
 import time
 
 import esc_db
@@ -17,6 +18,7 @@ import secretbox
 CONTROL_PATH = os.path.join(esc_db.DATA_DIR, "control.sqlite")
 TENANTS_DIR = os.path.join(esc_db.DATA_DIR, "tenants")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+REQUEST = threading.local()   # the web server sets REQUEST.ip per request (written to the audit log)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tenant (
@@ -67,6 +69,32 @@ CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts INTEGER, actor TEXT, tenant_id TEXT, action TEXT, detail TEXT
 );
+CREATE TABLE IF NOT EXISTS app_user (      -- console users (see auth.py)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT, email TEXT,
+    pw_hash TEXT,                          -- scrypt; NULL for users who sign in through OIDC (later)
+    is_admin INTEGER DEFAULT 0,
+    active INTEGER DEFAULT 1,
+    kind TEXT DEFAULT 'internal',          -- internal (own staff) / external (client staff, never admin)
+    auth_source TEXT DEFAULT 'local',      -- local / oidc
+    oidc_sub TEXT,
+    must_change_pw INTEGER DEFAULT 0,
+    failed_count INTEGER DEFAULT 0, locked_until INTEGER,
+    created_at INTEGER, updated_at INTEGER, last_login_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS user_grant (    -- permission of a user on a client (all its ESC and SES tenants)
+    user_id INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    role TEXT NOT NULL,                    -- read / full
+    pseudo INTEGER DEFAULT 0,              -- read only: personal data masked
+    PRIMARY KEY (user_id, client_id)
+);
+CREATE TABLE IF NOT EXISTS user_session (
+    token_sha256 TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    created_at INTEGER, last_seen INTEGER, expires_at INTEGER, ip TEXT, user_agent TEXT
+);
 """
 
 COLLECT_CHOICES = (5, 30, 60, 180, 360, 720, 1440, 0)   # minutes; 0 = manual
@@ -107,6 +135,9 @@ def control():
         con.commit()
     if "retention_days" not in {r[1] for r in con.execute("PRAGMA table_info(tenant)")}:
         con.execute("ALTER TABLE tenant ADD COLUMN retention_days INTEGER")   # NULL = global retention
+        con.commit()
+    if "ip" not in {r[1] for r in con.execute("PRAGMA table_info(audit)")}:
+        con.execute("ALTER TABLE audit ADD COLUMN ip TEXT")
         con.commit()
     _migrate_clients(con)
     return con
@@ -170,14 +201,15 @@ def delete_client(con, cid, actor="local"):
         pass
     con.execute("DELETE FROM report_job WHERE kind='ses' AND client_id=?", (cid,))
     con.execute("DELETE FROM client WHERE id=?", (cid,))
+    con.execute("DELETE FROM user_grant WHERE client_id=?", (cid,))
     audit(con, cid, "client deleted", "", actor)
     con.commit()
     return None
 
 
 def audit(con, tenant_id, action, detail="", actor="local"):
-    con.execute("INSERT INTO audit(ts, actor, tenant_id, action, detail) VALUES (?,?,?,?,?)",
-                (int(time.time()), actor, tenant_id, action, detail))
+    con.execute("INSERT INTO audit(ts, actor, tenant_id, action, detail, ip) VALUES (?,?,?,?,?,?)",
+                (int(time.time()), actor, tenant_id, action, detail, getattr(REQUEST, "ip", None)))
 
 
 def tenant_dir(t):

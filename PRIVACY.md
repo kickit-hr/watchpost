@@ -86,9 +86,14 @@ security team.
 
 ## Access and audit
 
-The first release has **no login**. Restrict access to the console at network level (admin network or VPN only), or put
-it behind a reverse proxy with authentication. The audit log records setting changes and reads of personal data
-(message details, text searches, SES event and incident details, data subject requests).
+The console requires a login; permissions are given per client (admin, full or read). Read access can be
+**pseudonymised**: addresses and user names are masked, subjects hidden and raw events left out, as in pseudonymised
+reports, and text search is off. Keep the console on an internal network or VPN.
+
+The audit log records, with the user name and client address: logins (also failed ones), logouts, changes to users
+and permissions, password changes, refused requests, setting changes and reads of personal data (message details,
+text searches, SES event and incident details, data subject requests). A user with full access on a client sees the
+audit entries of that client; admins see all.
 
 ## Record of processing activities (template)
 
