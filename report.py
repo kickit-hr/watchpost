@@ -239,6 +239,14 @@ def domain_of(addr):
     return addr.rsplit("@", 1)[-1].lower().strip(">") if addr and "@" in addr else ""
 
 
+def own_rcpts(env_to, own):
+    """Recipients of an inbound message that belong to the tenant. One message can also be addressed to people in
+    other organisations; those are left out. Without any known own recipient (own domain not entered) all stay."""
+    addrs = [a.lower() for a in json.loads(env_to or "[]") if a]
+    mine = [a for a in addrs if any(domain_of(a) == d or domain_of(a).endswith("." + d) for d in own)]
+    return mine or addrs
+
+
 def is_blocked(action):
     a = (action or "").lower()
     return any(w in a for w in BLOCK_WORDS)
@@ -276,10 +284,10 @@ def build(con, start, end, own_domains, in_domains=None, out_domains=None):
             spam_senders[sender] += 1
         if r["category"] in ("Malware", "Phishing/BEC"):
             threat_senders[domain_of(sender)] += 1
-        for a in json.loads(r["env_to"] or "[]"):
-            recips[a.lower()] += 1
+        for a in own_rcpts(r["env_to"], own_domains):
+            recips[a] += 1
             if r["category"] in ("Malware", "Phishing/BEC", "Policy"):
-                attacked[a.lower()] += 1
+                attacked[a] += 1
 
     auth = {k: sum(1 for r in inbound if (r[k] or "").lower() in ("fail", "softfail", "permerror")) for k in ("spf", "dkim", "dmarc")}
     click_rows = con.execute("SELECT recipient, risk FROM click_event WHERE ts >= ? AND ts < ?", (start, end)).fetchall()

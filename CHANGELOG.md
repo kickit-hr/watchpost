@@ -25,6 +25,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - The form for a new Email Security tenant could overwrite an existing tenant with the same ID, and its client list
   was empty, which created an extra client.
+- A message addressed to several organisations no longer adds the domains and addresses of the others to the client's
+  inbound domains, top recipients, quarantine recipients and reports. "Affected recipients" counts single own
+  recipients of inbound threats (before: different recipient lists, outbound included), as on the Top lists page.
 - "All clear" was shown without data. The home page now says "Incomplete data" when collection failed, is late or no
   platform is connected, and names a platform that is not part of the status.
 - The sign-out after 8 h without activity did not work while a page was open: automatic requests no longer count.

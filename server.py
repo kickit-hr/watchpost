@@ -188,9 +188,7 @@ class Api:
                              (self.since,))
         total = sum(r["n"] for r in cats)
         clicks = self.con.execute(f"SELECT COUNT(*) FROM click_event c WHERE ts>=?{self.click_dom()}", (self.since,)).fetchone()[0]
-        affected = self.con.execute(
-            f"SELECT COUNT(DISTINCT env_to) FROM message m WHERE ts>=? AND category NOT IN ('Clean','Spam'){d}",
-            (self.since,)).fetchone()[0]
+        affected = 0 if self.direction == "out" else len(self.attacked())
         last_run = self.rows("SELECT * FROM collector_run ORDER BY id DESC LIMIT 1")
         newest = self.con.execute("SELECT MAX(ts) FROM message").fetchone()[0]
         return {"total": total, "categories": {r["category"]: r["n"] for r in cats},
@@ -242,8 +240,9 @@ class Api:
                  FROM message m LEFT JOIN raw_event r ON r.id=m.raw_id {self.MSG_INC} WHERE {sql_where}
                  ORDER BY m.ts DESC LIMIT ? OFFSET ?""", args + [limit, offset])
         recips = Counter()
-        for r in self.con.execute(f"SELECT m.env_to {base}", args):
-            for x in json.loads(r[0] or "[]"):
+        own = own_domains(self.con, self.tenant)
+        for r in self.con.execute(f"SELECT m.env_to, m.is_outbound {base}", args):
+            for x in (json.loads(r[0] or "[]") if r[1] else report.own_rcpts(r[0], own)):
                 recips[x.lower()] += 1
         return {"total": total, "categories": cats, "rows": rows,
                 "recipients": [{"k": k, "n": n} for k, n in recips.most_common(15)]}
@@ -310,15 +309,19 @@ class Api:
                             (self.since,))
         return {"rows": rows, "total": total, "by_service": by_service, "malware": malware}
 
+    def attacked(self):
+        """Own recipients of inbound threats (without spam) and the number of messages for each."""
+        own, recips = own_domains(self.con, self.tenant), Counter()
+        for r in self.con.execute("SELECT env_to FROM message m WHERE ts>=? AND m.is_outbound=0 AND category NOT IN "
+                                  "('Clean','Spam')" + self.dom_sql(), (self.since,)):
+            for a in report.own_rcpts(r["env_to"], own):
+                if not self.dom or a.endswith("@" + self.dom):
+                    recips[a] += 1
+        return recips
+
     def top(self):
         threat = "m.category NOT IN ('Clean') AND m.is_outbound=0" + self.dom_sql()
-        recips = Counter()
-        for r in self.con.execute(f"SELECT env_to FROM message m WHERE ts>=? AND {threat} AND category!='Spam'",
-                                  (self.since,)):
-            for a in json.loads(r["env_to"] or "[]"):
-                if self.dom and not a.lower().endswith("@" + self.dom):
-                    continue
-                recips[a.lower()] += 1
+        recips = self.attacked()
         senders = Counter()
         for r in self.con.execute(f"SELECT env_from FROM message m WHERE ts>=? AND {threat}", (self.since,)):
             senders[domain_of(r["env_from"])] += 1
@@ -377,7 +380,8 @@ class Api:
                 "none": self.NONE}
 
     def domains(self):
-        """Domains from the logs (last 90 days): inbound = recipient domains, outbound = sender domains."""
+        """Domains from the logs (last 90 days): inbound = the tenant's recipient domains, outbound = sender domains."""
+        own = own_domains(self.con, self.tenant)
         since = int(time.time() - 90 * 86400)
         inbound, outbound = Counter(), Counter()
         for r in self.con.execute("SELECT is_outbound, env_from, env_to FROM message WHERE ts>=?", (since,)):
@@ -386,10 +390,9 @@ class Api:
                 if d:
                     outbound[d] += 1
             else:
-                for a in set(domain_of(x) for x in json.loads(r["env_to"] or "[]")):
+                for a in set(domain_of(x) for x in report.own_rcpts(r["env_to"], own)):
                     if a:
                         inbound[a] += 1
-        own = own_domains(self.con, self.tenant)
         return {"inbound": [{"k": k, "n": n} for k, n in inbound.most_common(50)],
                 "outbound": [{"k": k, "n": n} for k, n in outbound.most_common(50)], "own_domains": own}
 
